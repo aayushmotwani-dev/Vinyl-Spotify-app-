@@ -1,6 +1,6 @@
 # Vinyl Deck
 
-Vinyl Deck is a highly aesthetic, interactive web application that provides a photorealistic virtual turntable experience connected directly to a user's Spotify account. 
+The web app: a virtual turntable that plays music from your Spotify account.
 
 ## Vercel Serverless Authentication
 This project uses Vercel Serverless Functions to securely handle Spotify OAuth and store the refresh token in an HttpOnly cookie, meaning the client only handles the short-lived access token.

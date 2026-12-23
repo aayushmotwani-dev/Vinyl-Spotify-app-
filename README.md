@@ -5,21 +5,21 @@
 
 ![Retro Turntable](docs/images/retro-turntable.png)
 
-A beautifully designed, highly interactive, and performant Spotify web player built with React, Vite, and Vercel. This application turns your Spotify library into a collection of retro vinyl records. 
+A Spotify web player that turns your albums and playlists into a vinyl collection. Pick a record from the crate, put it on the turntable and it plays. Built with React, TypeScript and Vite, with the login running in Vercel functions.
 
 ### Gallery
 <p align="center">
-  <img src="docs/images/clear-tech-turntable.png" width="48%" />
-  <img src="docs/images/config-menu.png" width="48%" />
+  <img src="docs/images/clear-tech-turntable.png" width="48%" alt="Clear acrylic turntable" />
+  <img src="docs/images/config-menu.png" width="48%" alt="Settings menu for turntable style and wear" />
 </p>
 
 ## Features
 - 💽 **Interactive Vinyl Crates:** Browse your Saved Albums, Playlists, and Liked Songs as physical vinyl records in a "crate-digger" style interface.
-- 🎨 **Dynamic Vinyl Sleeves & Spines:** The edge thickness of each record spine dynamically scales based on the total duration of the album or the number of tracks in the playlist!
-- ✨ **Rich Animations:** Smooth 60fps CSS hardware-accelerated animations for platter rotation, tonearm mechanics, and vinyl extraction.
-- 🖌️ **Multiple Turntable Styles & Wear Grades:** Choose from a variety of beautifully rendered turntable styles (Retro Wood, Clear Acrylic, Technics, etc.) and apply customizable "wear & tear" overlays (WebP assets compressed for speed).
-- ⚡ **Optimized Performance:** Features smart React memoization, `requestAnimationFrame` throttling, and `.webp` compression for a completely lag-free experience on both mobile and desktop.
-- 📱 **Responsive Layout:** Adjusts beautifully to desktop screens with ongoing mobile polish (like a custom BottomSheet interface).
+- 🎨 **Dynamic Vinyl Sleeves & Spines:** The longer the album or playlist, the thicker its spine.
+- ✨ **Animations:** The platter turns, the tonearm moves and records slide out of their sleeves, all with CSS.
+- 🖌️ **Multiple Turntable Styles & Wear Grades:** Choose a turntable style (Retro Wood, Clear Acrylic, Technics and more) and how worn it looks.
+- ⚡ **Performance:** Memoized React components, progress updates through `requestAnimationFrame` and WebP images.
+- 📱 **Responsive Layout:** Works on desktop and phones, with a bottom sheet on small screens.
 
 ---
 
@@ -89,8 +89,8 @@ This project is configured to be easily deployed on Vercel. The authentication f
 ---
 
 ## Roadmap & Known Issues
-- **Mobile Touch Polish:** We are actively refining touch gestures for the record platter and tonearm on mobile devices.
-- **Additional Themes:** More turntable aesthetics (like futuristic and vintage designs) are currently being built and optimized.
+- **Touch gestures:** Moving the platter and tonearm by touch still needs work on phones.
+- **More turntables:** I would like to add more styles.
 
 ---
 
