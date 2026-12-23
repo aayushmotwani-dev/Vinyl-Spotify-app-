@@ -1482,6 +1482,14 @@
   transform: translateY(0);
 }
 
+/* The page is white in light mode, so the white login button would be invisible */
+@media (prefers-color-scheme: light) {
+  .connect-btn,
+  .connect-btn:hover {
+    background-color: #08060d;
+  }
+}
+
 .info {
   text-align: center;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
