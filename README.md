@@ -1,7 +1,7 @@
 # Retro Vinyl Spotify Player
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Node.js Version](https://img.shields.io/badge/Node.js-v18+-green.svg)](https://nodejs.org/)
+[![Node.js Version](https://img.shields.io/badge/Node.js-20.19+-green.svg)](https://nodejs.org/)
 
 ![Retro Turntable](docs/images/retro-turntable.png)
 
@@ -26,7 +26,7 @@ A beautifully designed, highly interactive, and performant Spotify web player bu
 ## Getting Started
 
 ### Prerequisites
-1. **Node.js** (v18+ recommended)
+1. **Node.js** 20.19 or newer
 2. **npm**, **yarn**, or **pnpm**
 3. A **Spotify Premium Account** 
    > **Note**: The Spotify Web Playback SDK strictly requires a Premium account to stream full tracks. If a free user logs in, they will be able to browse their crates, but playback will fail or prompt an error.
@@ -37,7 +37,7 @@ To run this application, you need to create your own Spotify Developer App to ge
 2. Click **Create app**.
 3. Fill in the App name and description.
 4. For the **Redirect URIs**, add the following:
-   - `http://localhost:5173/callback` (for local development)
+   - `http://127.0.0.1:5173/callback` (for local development; Spotify does not accept `localhost`)
    - `https://your-vercel-domain.vercel.app/callback` (if you are deploying to Vercel)
 5. Under "Which API/SDKs are you planning to use?", check **Web API** and **Web Playback SDK**.
 6. Save and go to your app settings to find your **Client ID**. (You do NOT need a Client Secret because this app uses modern PKCE authentication).
@@ -52,7 +52,7 @@ npm install
 ```
 
 ### 3. Environment Variables
-Create a new file named `.env.local` in the root of the project (you can also just rename the included `.env.example` file to `.env.local`). 
+Create a new file named `.env.local` in the `apps/web` folder (you can also copy the included `apps/web/.env.example`). 
 
 Add your Spotify Client ID to the file like this:
 
@@ -68,7 +68,9 @@ Start the Vite development server:
 ```bash
 npm run dev
 ```
-Open your browser and navigate to `http://localhost:5173`. 
+Open your browser and navigate to `http://127.0.0.1:5173`.
+
+> **Login needs the Vercel CLI:** `npm run dev` only starts the frontend. The Spotify login also needs the functions in `apps/web/api`, which run with `vercel dev`. See [apps/web/README.md](apps/web/README.md).
 
 > **Network Note:** Depending on your network router, you may need to whitelist your local IP address in the Spotify Developer Dashboard if you want to access the app from your phone on the same WiFi network.
 
