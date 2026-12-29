@@ -12,10 +12,10 @@ for (const name of wanted.length ? wanted : ALL) {
     // The app looks parts up by name, so nothing may be merged
     '--flatten', 'false', '--join', 'false', '--instance', 'false', '--palette', 'false', '--simplify', 'false', '--prune-attributes', 'false'], { stdio: 'ignore' });
   if (name === 'record') continue;
-  await sharp(`out/${name}-ao.png`).resize(640).webp({ quality: 78 }).toFile(`${TO}${name}-ao.webp`);
+  await sharp(`out/${name}-ao.png`).resize(1024).webp({ quality: 78 }).toFile(`${TO}${name}-ao.webp`);
   await sharp(`out/${name}.png`).trim({ threshold: 2 }).resize(300).webp({ quality: 84, alphaQuality: 90 }).toFile(`${TO}${name}.webp`);
 }
 if (!wanted.length) {
-  for (const name of ['splatter', 'cosmic', 'scratches']) await sharp(`tex/${name}.png`).webp({ quality: 80 }).toFile(`${TO}${name}.webp`);
+  for (const name of ['splatter', 'cosmic', 'wear', 'wear-label']) await sharp(`tex/${name}.png`).webp({ quality: name === 'wear' ? 62 : 80 }).toFile(`${TO}${name}.webp`);
   for (const name of ['groove-normal', 'groove-rough']) await sharp(`tex/${name}.png`).png({ compressionLevel: 9 }).toFile(`${TO}${name}.png`);
 }

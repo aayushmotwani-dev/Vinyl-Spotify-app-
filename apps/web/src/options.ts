@@ -20,3 +20,6 @@ export const WEAR = [
   { label: 'Medium Wear', value: 0.6 },
   { label: 'Heavy Wear', value: 1 },
 ];
+
+export const SPEEDS = [33, 45, 78] as const;
+export type Speed = (typeof SPEEDS)[number];

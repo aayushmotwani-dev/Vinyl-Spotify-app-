@@ -58,7 +58,9 @@ const playlistItems = (n: number) => PLAYLISTS[n].mix.flatMap((a, k) => [item(a,
 
 const SCALES: Record<Mood, number[]> = { raga: [0, 1, 4, 5, 7, 8, 11], pulse: [0, 2, 3, 5, 7, 8, 10], slow: [0, 2, 4, 5, 7, 9, 11], bright: [0, 2, 4, 6, 7, 9, 11] };
 const CHORDS: Record<Mood, number[]> = { raga: [0, 0, 3, 0], pulse: [0, 5, 3, 6], slow: [0, 3, 1, 4], bright: [0, 4, 5, 3] };
-const hz = (note: number) => 440 * 2 ** ((note - 69) / 12);
+/** 1 at 33 rpm. A faster platter plays faster and higher, as on a real one. */
+let rate = 1, volume = 80;
+const hz = (note: number) => 440 * rate * 2 ** ((note - 69) / 12);
 /** The same number for the same place in the same song, so a song always sounds the same */
 const dice = (...n: number[]) => { let x = 7; for (const v of n) x = Math.imul(x ^ (v + 0x9e37), 0x5bd1e995) >>> 0; return ((x ^ (x >>> 13)) >>> 0) / 2 ** 32; };
 
@@ -74,12 +76,15 @@ class Band {
     try { this.ctx ??= new AudioContext(); } catch { return; }
     const ctx = this.ctx; void ctx.resume();
     if (!this.hiss) { this.hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = this.hiss.getChannelData(0); for (let k = 0; k < d.length; k++) d[k] = Math.random() * 2 - 1; }
-    this.out = ctx.createGain(); this.out.gain.setValueAtTime(0, ctx.currentTime); this.out.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 0.4);
+    this.out = ctx.createGain(); this.out.gain.setValueAtTime(0, ctx.currentTime); this.out.gain.linearRampToValueAtTime(this.loud(), ctx.currentTime + 0.4);
     const warm = ctx.createBiquadFilter(); warm.type = 'lowpass'; warm.frequency.value = 5200; const level = ctx.createDynamicsCompressor(); this.out.connect(warm).connect(level).connect(ctx.destination);
-    const step = barMs(i.album) / 16000; const zero = ctx.currentTime + 0.12 - from / 1000; this.next = Math.ceil(from / 1000 / step);
+    const step = barMs(i.album) / 16000 / rate; const zero = ctx.currentTime + 0.12 - from / 1000 / rate; this.next = Math.ceil(from / 1000 / rate / step);
     const plan = () => { while (zero + this.next * step < ctx.currentTime + 0.5) { this.play(i, this.next, zero + this.next * step, step); this.next++; } };
     plan(); this.timer = window.setInterval(plan, 120);
   }
+
+  private loud() { return 0.6 * (volume / 100) ** 1.6; }
+  turnTo() { if (this.ctx && this.out) this.out.gain.setTargetAtTime(this.loud(), this.ctx.currentTime, 0.04); }
 
   stop() {
     clearInterval(this.timer);
@@ -100,7 +105,6 @@ class Band {
     const { mood, key } = album, bar = Math.floor(step / 16), s = step % 16, scale = SCALES[mood], seed = key * 100 + song * 17 + album.bpm;
     if (step >= album.songs[song].bars * 16) return;
     const degree = (d: number) => scale[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7); const root = CHORDS[mood][(bar + song) % 4]; const intro = bar < 2;
-    if (Math.random() < 0.16) this.noise(at + Math.random() * len, 0.012, 0.05, 2500);                       // dust in the groove
     if (s === 0) for (const d of [0, 2, 4]) { this.note(key + 12 + degree(root + d), at, len * 17, 0.055, 'triangle', len * 3, 4); this.note(key + 12 + degree(root + d), at, len * 17, 0.04, 'sine', len * 3, -5); }
     if (mood === 'raga' && s % 8 === 0) { this.note(key, at, len * 9, 0.10, 'sawtooth', 0.02); this.note(key + 7, at + len * 2, len * 7, 0.035, 'sawtooth', 0.02); }
     const beat = { raga: [0, 6, 10], pulse: [0, 4, 8, 12], slow: [0, 10], bright: [0, 7, 8] }[mood];
@@ -117,7 +121,7 @@ class Band {
 
 const band = new Band();
 let queue: Item[] = [], place = 0, playing = false, at = 0, since = 0;
-const position = () => at + (playing ? Date.now() - since : 0);
+const position = () => at + (playing ? (Date.now() - since) * rate : 0);
 const now = () => queue[place];
 function run(go: boolean, from = position()) { at = from; since = Date.now(); playing = go && !!now(); if (playing) band.start(now(), at); else band.stop(); }
 function step(by: number) { place = (place + by + queue.length) % queue.length; run(playing, 0); }
@@ -127,16 +131,22 @@ let shuffle = false;
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
 const done = () => new Response(null, { status: 204 });
 
+const DEVICE = () => ({ id: 'demo', name: 'This browser', type: 'Computer', is_active: true, is_restricted: false, supports_volume: true, volume_percent: volume });
+
 export const demo = {
   on: false,
 
+  get rate() { return rate; },
+  setSpeed(rpm: number) { const from = position(); rate = rpm === 33 ? 1 : rpm / 33.33; run(playing, from); },
+
   begin() { demo.on = true; queue = albumItems(0); place = 0; run(true, 0); },
-  end() { run(false); demo.on = false; queue = []; at = 0; },
+  end() { run(false); demo.on = false; queue = []; at = 0; rate = 1; shuffle = false; },
 
   async answer(path: string, init: RequestInit): Promise<Response> {
     const [route, query] = path.split('?'); const q = new URLSearchParams(query); const parts = route.split('/').slice(1);
     if (now() && position() >= length(now())) step(1);
-    if (route === '/me/player') return now() ? json({ is_playing: playing, progress_ms: position(), item: asTrack(now()), device: { id: 'demo', name: 'This browser' } }) : done();
+    if (route === '/me/player') return now() ? json({ is_playing: playing, progress_ms: position(), shuffle_state: shuffle, item: asTrack(now()), device: DEVICE() }) : done();
+    if (route === '/me/player/devices') return json({ devices: [DEVICE()] });
     if (route === '/me/albums') return json({ items: ALBUMS.map((a, i) => ({ album: { id: String(i), uri: `demo:album:${i}`, name: a.name, artists: [{ name: a.artist }], images: [{ url: a.art }], total_tracks: a.songs.length, tracks: { items: albumItems(i).map(asTrack) } } })) });
     if (route === '/me/playlists') return json({ items: PLAYLISTS.map((p, i) => ({ id: String(i), uri: `demo:playlist:${i}`, name: p.name, owner: { display_name: 'Demo' }, images: [{ url: ALBUMS[p.art].art }], items: { total: playlistItems(i).length } })) });
     if (route === '/me/tracks') return json({ items: LIKED.map(([a, s]) => ({ track: asTrack(item(a, s)) })) });
@@ -147,6 +157,7 @@ export const demo = {
       case 'seek': run(playing, Number(q.get('position_ms'))); break;
       case 'next': step(1); break;
       case 'previous': if (position() > 3000) run(playing, 0); else step(-1); break;
+      case 'volume': volume = Number(q.get('volume_percent')); band.turnTo(); break;
       case 'shuffle': shuffle = q.get('state') === 'true'; break;
       case 'play': {
         const body = init.body ? JSON.parse(String(init.body)) : null;

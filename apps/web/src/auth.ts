@@ -21,7 +21,11 @@ export async function generateCodeChallenge(verifier: string) {
 const clientId = import.meta.env.VITE_SPOTIFY_CLIENT_ID;
 // NOTE: You must whitelist your network IP address (e.g. http://192.168.178.107:5173/callback) in the Spotify Developer Dashboard.
 const redirectUri = window.location.origin + '/callback';
-const scopes = 'user-read-playback-state user-read-currently-playing user-modify-playback-state playlist-read-private user-library-read';
+// The last three are what Spotify's web player asks for, so that the music can play in this page
+const scopes = 'user-read-playback-state user-read-currently-playing user-modify-playback-state playlist-read-private user-library-read streaming user-read-email user-read-private';
+
+/** Somebody who logged in before the web player existed has to say yes once more */
+export const canStream = () => localStorage.getItem('spotify_scopes') === scopes;
 
 export async function login() {
   if (!clientId) {
@@ -96,6 +100,7 @@ export async function handleCallback() {
     memoryExpiresAt = Date.now() + data.expires_in * 1000;
   }
   
+  localStorage.setItem('spotify_scopes', scopes);
   // Clear the URL parameters
   window.history.replaceState({}, document.title, '/');
 }

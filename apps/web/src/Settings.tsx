@@ -1,13 +1,13 @@
 import { DECKS, PRESSINGS, WEAR, type DeckId, type PressingId } from './options';
 import { Icon, Panel } from './parts';
 
-export interface Look { deck: DeckId; pressing: PressingId | null; wear: number | null; light: boolean; shuffleDeck: boolean }
+export interface Look { deck: DeckId; pressing: PressingId | null; wear: number | null; light: boolean; shuffleDeck: boolean; sounds: boolean }
 
-interface Props { look: Look; autoPressing: PressingId; autoWear: number; device: string | null; cover: string; onChange: (change: Partial<Look>) => void; onClose: () => void }
+interface Props { look: Look; autoPressing: PressingId; autoWear: number; device: string | null; cover: string; onSound: () => void; onChange: (change: Partial<Look>) => void; onClose: () => void }
 
 const word = (s: string) => s[0].toUpperCase() + s.slice(1);
 
-export function Settings({ look, autoPressing, autoWear, device, cover, onChange, onClose }: Props) {
+export function Settings({ look, autoPressing, autoWear, device, cover, onSound, onChange, onClose }: Props) {
   const nearest = WEAR.reduce((a, b) => (Math.abs(b.value - autoWear) < Math.abs(a.value - autoWear) ? b : a));
   return (
     <Panel title="Look" onClose={onClose}>
@@ -44,6 +44,7 @@ export function Settings({ look, autoPressing, autoWear, device, cover, onChange
           <label><input type="radio" name="wear" checked={look.wear === null} onChange={() => onChange({ wear: null })} /><span>Auto, more with every play <small>now {nearest.label}</small></span></label>
           {WEAR.map(w => <label key={w.value}><input type="radio" name="wear" checked={look.wear === w.value} onChange={() => onChange({ wear: w.value })} /><span>{w.label}</span></label>)}
         </div>
+        <label className="switch"><input type="checkbox" checked={look.sounds} onChange={e => onChange({ sounds: e.target.checked })} /><span>Hear it: crackle, needle and turning by hand</span></label>
       </fieldset>
 
       <fieldset>
@@ -53,7 +54,7 @@ export function Settings({ look, autoPressing, autoWear, device, cover, onChange
         </div>
       </fieldset>
 
-      <div className="device"><Icon name="speaker" /><div><strong>Device output</strong><span className="muted">{device ?? 'Ready to play'}</span></div></div>
+      <button type="button" className="device" onClick={onSound}><Icon name="speaker" /><span><strong>Device output</strong><span className="muted">{device ?? 'Ready to play'}</span></span></button>
     </Panel>
   );
 }

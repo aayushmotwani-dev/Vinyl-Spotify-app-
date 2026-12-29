@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { getTracks, type CrateRecord, type Track } from './api';
-import { spineWidth, time } from './format';
+import { mainColor, spineWidth, time } from './format';
 import { Icon, Panel } from './parts';
 
 // ---------- the colour of a spine ----------
@@ -8,20 +8,15 @@ import { Icon, Panel } from './parts';
 const colors = new Map<string, Promise<string>>();
 const PAPER = '#6d655a';
 
-/** Average colour of a cover, a little stronger than the plain average */
+/** The sleeve is folded at its left side, so the spine has the colour that is found there */
 function coverColor(url: string) {
   let c = colors.get(url);
   if (!c) {
     c = (async () => {
       const img = new Image(); img.crossOrigin = 'anonymous'; img.src = url; await img.decode();
-      const canvas = document.createElement('canvas'); canvas.width = canvas.height = 12;
-      const g = canvas.getContext('2d', { willReadFrequently: true })!; g.drawImage(img, 0, 0, 12, 12);
-      const d = g.getImageData(0, 0, 12, 12).data; let sum = [0, 0, 0], weight = 0;
-      for (let i = 0; i < d.length; i += 4) {
-        const w = 0.15 + (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2])) / 255;      // colourful parts count more
-        sum = sum.map((v, k) => v + d[i + k] * w); weight += w;
-      }
-      return `rgb(${sum.map(v => Math.round(v / weight)).join(' ')})`;
+      const canvas = document.createElement('canvas'); canvas.width = canvas.height = 40;
+      const g = canvas.getContext('2d', { willReadFrequently: true })!; g.drawImage(img, 0, 0, 40, 40);
+      return mainColor(g.getImageData(0, 0, 7, 40).data);
     })().catch(() => PAPER);
     colors.set(url, c);
   }
@@ -42,13 +37,14 @@ function inkOn(color: string) {
 
 // ---------- the shelf ----------
 
+/** A sleeve on the shelf, turned a little so that its spine and its cover can be seen */
 function Spine({ record, selected, onSelect }: { record: CrateRecord; selected: boolean; onSelect: () => void }) {
   const cover = useCoverColor(record.thumb), color = record.kind === 'liked' ? '#4b2fd6' : cover;
   return (
-    <li>
-      <button type="button" className="spine" aria-pressed={selected} title={record.by ? `${record.name}, ${record.by}` : record.name} onClick={onSelect}
-        style={{ '--spine': color, '--ink': inkOn(color), width: spineWidth(record) } as CSSProperties}>
-        <span>{record.name}</span>
+    <li style={{ '--spine': color, '--ink': inkOn(color), '--thick': `${spineWidth(record)}px` } as CSSProperties}>
+      <button type="button" className="spine" aria-pressed={selected} aria-label={record.by ? `${record.name}, ${record.by}` : record.name} title={record.by ? `${record.name}, ${record.by}` : record.name} onClick={onSelect}>
+        <span className="back"><span>{record.name}</span></span>
+        {record.thumb ? <img className="front" src={record.thumb} alt="" crossOrigin="anonymous" loading="lazy" draggable={false} /> : <span aria-hidden="true" className={`front none ${record.kind}`}>{record.kind === 'liked' ? '♥' : ''}</span>}
       </button>
     </li>
   );
@@ -61,7 +57,7 @@ export function Shelf({ records, failed, selected, empty, onSelect, onRetry }: {
   return (
     <ul className="spines" aria-busy={!records} onWheel={e => { if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY; }}>
       {records ? records.map(r => <Spine key={r.kind + r.id} record={r} selected={r.id === selected} onSelect={() => onSelect(r)} />)
-        : Array.from({ length: 24 }, (_, i) => <li key={i}><div className="spine waiting" style={{ width: [24, 30, 38][(i * 7) % 3] }} /></li>)}
+        : Array.from({ length: 24 }, (_, i) => <li key={i} style={{ '--thick': `${[24, 30, 38][(i * 7) % 3]}px` } as CSSProperties}><div className="spine waiting"><span className="back" /><span className="front none" /></div></li>)}
     </ul>
   );
 }
@@ -90,7 +86,7 @@ export function Sleeve({ record, playing, onPlay, onTrack, onClose }: SleeveProp
       <p className="muted">{record.by}{record.by && ' · '}{record.tracks} {record.tracks === 1 ? 'song' : 'songs'}{length > 0 && ` · ${Math.round(length / 60000)} min`}</p>
       <div className="row">
         <button type="button" className="main" onClick={() => onPlay(false)}><Icon name="play" />Play</button>
-        <button type="button" className="second" onClick={() => onPlay(true)}><Icon name="shuffle" />Shuffle</button>
+        <button type="button" className="second" aria-label={`Shuffle ${record.name}`} onClick={() => onPlay(true)}><Icon name="shuffle" />Shuffle</button>
       </div>
       {failed && <p className="muted">Spotify does not share the songs of this record. You can still play it.</p>}
       <ol className="tracks" aria-label="Songs">

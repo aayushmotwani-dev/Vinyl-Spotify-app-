@@ -2,8 +2,8 @@
 
 The turntables and records are written as Python scripts for Blender 5.1. There are no hand-made .blend files.
 
-- `tex.py` makes the surfaces: walnut, rosewood, brushed metal, record grooves, scratches, splatter and cosmic vinyl
-- `decks.py` builds one turntable, bakes its soft shadows and renders the small picture for the settings
+- `tex.py` makes the surfaces: walnut, rosewood, brushed metal, record grooves, wear in three stages, splatter and cosmic vinyl
+- `decks.py` builds one turntable. Every part that moves (keys, fader, knobs, arm lift, meter needles, lamps) is an object of its own with its axis and travel stored in the file. It also bakes the soft shadows and renders the small picture for the settings
 - `kit.py` holds the helpers for shapes, materials and studio light
 - `pack.mjs` compresses everything and copies it into the app
 

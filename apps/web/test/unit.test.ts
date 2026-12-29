@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ARM, END, PARKED, PIVOT, RECORD, SPINDLE, START, angleAt, angleTo, armAngle, progressAt } from '../src/player/geometry.ts';
-import { pick, spineWidth, time } from '../src/format.ts';
+import { firstWear, mainColor, pick, spineWidth, time } from '../src/format.ts';
 
 /** Where the needle is for a turn of the arm. At 0 the arm points to the front. */
 const needle = (angle: number) => { const a = ((angle - 90) * Math.PI) / 180; return { x: PIVOT.x + ARM * Math.cos(a), y: PIVOT.y + ARM * Math.sin(a) }; };
@@ -45,4 +45,17 @@ test('a cover always gets the same vinyl', () => {
   assert.equal(pick(list, 'https://cover/1'), pick(list, 'https://cover/1'));
   assert.ok(new Set(Array.from({ length: 40 }, (_, i) => pick(list, 'cover' + i))).size === 3);
   assert.ok(list.includes(pick(list, '')));
+});
+test('the spine takes the colour that covers most of the cover, not a mix', () => {
+  const px = (...c: number[][]) => c.flatMap(v => [...v, 255]);
+  const white = [250, 250, 250], red = [200, 20, 20];
+  assert.equal(mainColor(px(white, white, white, red, red)), 'rgb(250 250 250)');
+  assert.equal(mainColor(px(red, red, white)), 'rgb(200 20 20)');
+  assert.equal(mainColor(px([100, 10, 10], [102, 12, 12])), 'rgb(101 11 11)');
+});
+test('records on the shelf are used differently, most of them only a little', () => {
+  const all = Array.from({ length: 400 }, (_, i) => firstWear('song' + i * 7919));
+  assert.ok(all.every(w => w >= 0 && w <= 1));
+  assert.ok(all.filter(w => w < 0.25).length > 120 && all.some(w => w > 0.7));
+  assert.equal(firstWear('abc'), firstWear('abc'));
 });

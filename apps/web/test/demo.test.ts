@@ -50,3 +50,23 @@ test('a song from a record starts that record at that song', async () => {
   demo.end();
   assert.equal(await get('/me/player'), null);
 });
+
+test('volume, shuffle and the speed of the platter', async () => {
+  demo.begin();
+  await put('/me/player/volume?volume_percent=35');
+  await put('/me/player/shuffle?state=true');
+  const now = await get('/me/player');
+  assert.deepEqual([now.device.volume_percent, now.shuffle_state], [35, true]);
+  assert.equal((await get('/me/player/devices')).devices[0].volume_percent, 35);
+
+  await put('/me/player/pause');
+  await put('/me/player/seek?position_ms=20000');
+  demo.setSpeed(45);                                        // changing gear must not jump in the song
+  assert.equal((await get('/me/player')).progress_ms, 20000);
+  await put('/me/player/play');
+  const start = performance.now(); await new Promise(r => setTimeout(r, 400));
+  const moved = (await get('/me/player')).progress_ms - 20000, real = performance.now() - start;
+  assert.ok(moved / real > 1.2 && moved / real < 1.5, `${moved / real}`);
+  demo.end();
+  assert.equal(demo.rate, 1);
+});

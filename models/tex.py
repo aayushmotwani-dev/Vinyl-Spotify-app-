@@ -90,22 +90,46 @@ def cosmic(n=1024):
         if v > .93: img[py-1:py+2, px-1:px+2] += .45 * tint
     save('cosmic', np.clip(img, 0, 1).astype(np.float32))
 
-def scratches(n=1024):
-    """White on black: hairlines across the grooves, scuffs along them and dust."""
-    x, y = discs('w', n); rad = np.hypot(x, y); img = np.zeros((n, n), np.float32)
-    for _ in range(95):
-        a = rng.uniform(0, 2 * pi); d0 = rng.uniform(-.95, .95); l = rng.gamma(1.6, .10); mid = rng.uniform(-.9, .9); bend = rng.normal(0, .12)
-        u = x * cos(a) + y * sin(a) - mid; v = -x * sin(a) + y * cos(a) - d0 - bend * u * u
-        img = np.maximum(img, np.exp(-(v / .0013) ** 2) * smooth(l, l * .5, np.abs(u)) * rng.uniform(.2, .95))
-    arc = np.zeros(n * 2, np.float32); ang = np.arctan2(y, x)
-    for _ in range(26):
-        r0 = rng.uniform(.36, .97); a0 = rng.uniform(-pi, pi); s = rng.uniform(.1, .5); d = np.abs((ang - a0 + pi) % (2 * pi) - pi)
-        img = np.maximum(img, np.exp(-((rad - r0) / .0014) ** 2) * smooth(s, s * .3, d) * rng.uniform(.2, .6))
-    scuff = smooth(.60, .80, fbm(n, seed=5, power=1.2)) * .20; img = np.maximum(img, scuff * (rng.random((n, n)) > .55))
-    for _ in range(900):
-        px, py = rng.integers(1, n - 2, 2); img[py, px] = rng.uniform(.3, 1)
-        if rng.random() > .85: img[py:py+2, px:px+2] = .8
-    save('scratches', np.repeat(np.clip(img, 0, 1)[..., None], 3, 2))
+def stroke(img, px, py, width, loud):
+    """Draws a fine line through these points. width in pixels."""
+    n = img.shape[0]; k = int(np.ceil(width * 1.5)) + 1; ix, iy = np.round(px).astype(int), np.round(py).astype(int)
+    for dy in range(-k, k + 1):
+        for dx in range(-k, k + 1):
+            x, y = ix + dx, iy + dy; ok = (x >= 0) & (x < n) & (y >= 0) & (y < n)
+            np.maximum.at(img, (y[ok], x[ok]), (np.exp(-(((x - px) ** 2 + (y - py) ** 2) / width ** 2)) * loud)[ok])
+
+def wear(n=1536):
+    """Three stages of damage: red are hairlines and dust, green scuffs from sleeves, blue deep scratches and worn patches."""
+    r = np.random.default_rng(11); c = n / 2; out = np.zeros((n, n, 3), np.float32); x, y = discs('w', n); rad = np.hypot(x, y); ang = np.arctan2(y, x)
+    def hair(layer, count, long, width, loud, around=0):
+        for _ in range(count):
+            q = np.sqrt(r.uniform(.12, .95)); a = r.uniform(-pi, pi); L = r.gamma(2, long); t = np.linspace(-L, L, max(8, int(L * n * 1.6)))
+            if r.random() < around: b = a + t / q; w = q + r.normal(0, .02) * t; px, py = w * np.cos(b), w * np.sin(b)
+            else: h = r.uniform(-pi, pi); bend = r.normal(0, .35); px, py = q * cos(a) + t * cos(h) - bend * t * t * sin(h), q * sin(a) + t * sin(h) + bend * t * t * cos(h)
+            fade = np.clip(1 - np.abs(t / L) ** 3, 0, 1) * (.6 + .4 * np.sin(t * 40 + a)); stroke(layer, c + px * c, c + py * c, width * r.uniform(.7, 1.3), fade * r.uniform(*loud))
+    def dust(layer, count, size):
+        for _ in range(count): a = r.uniform(-pi, pi); q = np.sqrt(r.uniform(.1, .96)); z = r.gamma(2, size); stroke(layer, np.array([c + q * cos(a) * c]), np.array([c + q * sin(a) * c]), max(.6, z), r.uniform(.3, 1))
+    R, G, B = (np.zeros((n, n), np.float32) for _ in range(3))
+    hair(R, 150, .05, .75, (.25, .8), .35); dust(R, 500, .35)
+    hair(G, 260, .075, .85, (.3, .95), .45); dust(G, 700, .5)
+    for _ in range(16):                                                                        # bundles of parallel lines, as from grit in a sleeve
+        a, q, h = r.uniform(-pi, pi), r.uniform(.45, .85), r.uniform(-pi, pi)
+        for k in range(r.integers(6, 16)): t = np.linspace(-.5, .5, 420) * r.uniform(.10, .32); o = k * .006 + r.normal(0, .002); stroke(G, c + (q * cos(a) + t * cos(h) - o * sin(h)) * c, c + (q * sin(a) + t * sin(h) + o * cos(h)) * c, .7, (1 - np.abs(np.linspace(-1, 1, 420)) ** 2) * r.uniform(.25, .7))
+    hair(B, 60, .16, 1.9, (.6, 1), .2); hair(B, 200, .10, 1.0, (.4, 1), .5); dust(B, 600, .9)
+    cloud = fbm(n, seed=5, power=1.45); cloud2 = fbm(n, seed=8, power=1.7); grain = .55 + .45 * r.random((n, n)); rings = .7 + .3 * np.sin(rad * 760)
+    G = np.maximum(G, smooth(.56, .80, cloud) * .34 * grain * rings); B = np.maximum(B, smooth(.44, .74, cloud2) * .50 * grain * rings); B = np.maximum(B, smooth(.955, .995, rad) * (.35 + .5 * cloud) * grain)
+    keep = smooth(.36, .38, rad)
+    for k, l in enumerate((R, G, B)): out[..., k] = np.clip(l, 0, 1) * keep
+    save('wear', out)
+
+def labelwear(n=512):
+    """The same three stages for the paper label: marks from the spindle, a worn ring, stains and torn fibres."""
+    r = np.random.default_rng(4); c = n / 2; x, y = discs('l', n); rad = np.hypot(x, y); L = [np.zeros((n, n), np.float32) for _ in range(3)]
+    for k, count in enumerate((5, 14, 26)):
+        for _ in range(count): a = r.uniform(-pi, pi); t = np.linspace(.07, r.uniform(.12, .30 + .12 * k), 200); b = a + (t - .07) * r.normal(0, 3); stroke(L[k], c + t * np.cos(b) * c, c + t * np.sin(b) * c, .9 + .3 * k, r.uniform(.5, 1) * (1 - (t - .07) / (t[-1] - .06)))
+    cloud = fbm(n, seed=21, power=1.5); grain = .6 + .4 * r.random((n, n))
+    L[1] = np.maximum(L[1], np.exp(-((rad - .80) / .035) ** 2) * smooth(.35, .7, cloud) * .75 * grain); L[2] = np.maximum(L[2], smooth(.52, .78, cloud) * .7 * grain); L[2] = np.maximum(L[2], smooth(.90, .99, rad) * smooth(.3, .6, cloud) * grain)
+    save('wear-label', np.clip(np.stack(L, -1), 0, 1))
 
 def grooves(n=2048):
     """One radius of the record, from the spindle to the rim: normal x, then roughness. Turned into a ring by the polar UVs."""
@@ -122,6 +146,6 @@ def brushed(n=512):
 
 JOBS = {'walnut': lambda: paint('walnut', 1024, 840, wood([(.18, (.030, .012, .006)), (.50, (.115, .046, .020)), (.80, (.235, .108, .050)), (1.0, (.31, .155, .075))], 3)),
     'rosewood': lambda: paint('rosewood', 1024, 840, wood([(.18, (.010, .003, .003)), (.52, (.060, .014, .010)), (.82, (.135, .036, .022)), (1.0, (.19, .062, .036))], 9)),
-    'splatter': splatter, 'cosmic': cosmic, 'scratches': scratches, 'grooves': grooves, 'brushed': brushed}
+    'splatter': splatter, 'cosmic': cosmic, 'wear': wear, 'wear-label': labelwear, 'grooves': grooves, 'brushed': brushed}
 for n in sys.argv[sys.argv.index('--') + 1:] or JOBS: JOBS[n]()
 print('Saved all')

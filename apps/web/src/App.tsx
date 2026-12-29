@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { handleCallback, getValidAccessToken, login } from './auth';
-import { getLikedSongs, getPlaylists, getSavedAlbums, useNowPlaying, useTrackWear, useTransportControls, type CrateRecord, type Track } from './api';
+import { getLikedSongs, getPlaylists, getSavedAlbums, getTracks, useNowPlaying, useTrackWear, useTransportControls, type CrateRecord, type Problem, type Track } from './api';
 import { demo } from './demo';
 import { pick, time } from './format';
 import { Shelf, Sleeve } from './Library';
-import { DECKS, PRESSINGS } from './options';
+import { DECKS, PRESSINGS, type Speed } from './options';
 import { Icon, IconButton } from './parts';
 import { Settings, type Look } from './Settings';
+import { NoPlayer, Sound } from './Sound';
+import { sounds } from './sounds';
+import { speaker, useSpeaker } from './speaker';
 import { Stage } from './Stage';
+import type { Control, Player } from './player/player';
 
-const FIRST_LOOK: Look = { deck: 'retro', pressing: null, wear: null, light: false, shuffleDeck: false };
+const FIRST_LOOK: Look = { deck: 'retro', pressing: null, wear: null, light: false, shuffleDeck: false, sounds: true };
 
 function savedLook(): Look {
   try {
@@ -20,9 +24,10 @@ function savedLook(): Look {
   } catch { return FIRST_LOOK; }
 }
 
-/** The needle in the groove. Only on computers: on a phone, web sound would pause the Spotify app. */
-const thump = 'ontouchstart' in window ? null : new Audio('/thump.wav');
-if (thump) thump.volume = 0.03;
+/** The needle in the groove */
+const thump = new Audio('/thump.wav');
+thump.volume = 0.03;
+const PHONE = 'ontouchstart' in window;
 
 const noop = () => {};
 
@@ -44,17 +49,21 @@ function Progress({ position, duration, needle, onSeek }: { position: () => numb
 }
 
 function Deck({ look, change, onLeave }: { look: Look; change: (c: Partial<Look>) => void; onLeave: () => void }) {
-  const { state, refetch, positionMs, setPosition, setPlaying } = useNowPlaying(true);
-  const [problem, setProblem] = useState('');
-  const controls = useTransportControls(setProblem);
+  const { state, refetch, positionMs, setPosition, setPlaying, assume } = useNowPlaying(true);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const done = useCallback(() => { setProblem(null); setTimeout(refetch, 700); }, [refetch]);
+  const controls = useTransportControls(setProblem, done);
+  const station = useSpeaker();
   const [tab, setTab] = useState<'albums' | 'playlists'>('albums');
   const [albums, setAlbums] = useState<CrateRecord[] | null>(null);
   const [playlists, setPlaylists] = useState<CrateRecord[] | null>(null);
   const [failed, setFailed] = useState({ albums: false, playlists: false });
-  const [open, setOpen] = useState<CrateRecord | 'look' | null>(null);
+  const [open, setOpen] = useState<CrateRecord | 'look' | 'sound' | null>(null);
+  const [speed, setSpeed] = useState<Speed>(33);
   const [needle, setNeedle] = useState<number | null>(null);
   const [clean, setClean] = useState(false);
   const free = useRef<HTMLDivElement>(null);
+  const player = useRef<Player>(null);
   const scrub = useRef<number | null>(null);
   const shuffled = useRef(false);
   const { trackId, isPlaying, albumArtUrl, durationMs, nothingPlaying } = state;
@@ -72,43 +81,64 @@ function Deck({ look, change, onLeave }: { look: Look; change: (c: Partial<Look>
 
   // ---------- the player ----------
 
-  const after = useCallback(async (request: Promise<void>, wait = 600) => { setProblem(''); await request; setTimeout(refetch, wait); }, [refetch]);
-  const setPlay = useCallback((go: boolean) => { if (!nothingPlaying) setPlaying(go); after(go ? controls.play() : controls.pause(), 1000); }, [after, controls, nothingPlaying, setPlaying]);
+  const after = useCallback(async (request: Promise<void>, wait = 600) => { setProblem(null); await request; setTimeout(refetch, wait); }, [refetch]);
   const seek = useCallback((ms: number) => { setPosition(ms); after(controls.seek(ms), 3600); }, [after, controls, setPosition]);
-  const putOn = useCallback((record: CrateRecord, track?: Track) =>
-    after(record.uri ? controls.playContext(record.uri, track?.uri) : controls.playTracks(record.songs!.map(t => t.uri), track?.uri)), [after, controls]);
+  /** Moves to another place in the song, and winds the record there */
+  const wind = useCallback((ms: number) => { const to = Math.max(0, Math.min(durationMs, ms)); player.current?.wind(to < positionMs() ? -1 : 1); seek(to); }, [durationMs, positionMs, seek]);
+  const skip = useCallback((by: 1 | -1) => { speaker.touch(); player.current?.wind(by); after(by > 0 ? controls.skipToNext() : controls.skipToPrevious()); }, [after, controls]);
+  const putOn = useCallback((record: CrateRecord, track?: Track) => {
+    speaker.touch();
+    return after(record.uri ? controls.playContext(record.uri, track?.uri) : controls.playTracks(record.songs!.map(t => t.uri), track?.uri));
+  }, [after, controls]);
+  // Play always plays something: what was on, the record that is open, or the first one on the shelf
+  const setPlay = useCallback((go: boolean) => {
+    speaker.touch();
+    const record = nothingPlaying && go ? (open && typeof open === 'object' ? open : (albums?.[0] ?? playlists?.[0])) : null;
+    if (record) { putOn(record); return; }
+    if (!nothingPlaying) setPlaying(go);
+    after(go ? controls.play() : controls.pause(), 1000);
+  }, [after, controls, nothingPlaying, setPlaying, putOn, open, albums, playlists]);
   const playRecord = async (record: CrateRecord, shuffle: boolean) => {
-    if (shuffle || shuffled.current) { await controls.toggleShuffle(shuffle); shuffled.current = shuffle; }      // only turned off again if it was turned on here
+    speaker.touch();
+    if (nothingPlaying && shuffle) {                 // shuffle can only be switched on once something plays
+      const songs = await getTracks(record).catch(() => []);
+      await putOn(record, songs[Math.floor(Math.random() * songs.length)]); setTimeout(() => controls.toggleShuffle(true), 900);
+      shuffled.current = true; assume({ shuffle: true }); return;
+    }
+    if (shuffle || shuffled.current) { await controls.toggleShuffle(shuffle); shuffled.current = shuffle; assume({ shuffle }); }      // only turned off again if it was turned on here
     putOn(record);
   };
+  const setShuffle = (on: boolean) => { shuffled.current = false; assume({ shuffle: on }); after(controls.toggleShuffle(on), 3600); };
+
+  const volumeTimer = useRef(0);
+  const setVolume = (percent: number) => {
+    if (state.volume === null) { setProblem({ text: nothingPlaying ? 'Play something first, then the volume can be changed.' : 'This device does not let other apps change its volume.' }); return; }
+    assume({ volume: percent }); clearTimeout(volumeTimer.current);
+    volumeTimer.current = window.setTimeout(() => controls.setVolume(percent), demo.on ? 0 : 160);
+  };
+  const setRpm = (rpm: Speed) => { setSpeed(rpm); if (demo.on) { demo.setSpeed(rpm); refetch(); } };
+
+  // The page is a Spotify player of its own
+  useEffect(() => { if (!demo.on) void speaker.start(() => { void refetch(); }); }, [refetch]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { setOpen(null); setClean(false); }
-      if (e.key !== ' ' || (e.target as HTMLElement).closest('button, input, label')) return;
+      if ((e.target as HTMLElement).closest('input') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { if (!nothingPlaying) wind(positionMs() + (e.key === 'ArrowRight' ? 10000 : -10000)); return; }
+      if (e.key !== ' ' || (e.target as HTMLElement).closest('button, label, a')) return;
       e.preventDefault(); setPlay(!isPlaying);
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [isPlaying, setPlay]);
+  }, [isPlaying, setPlay, wind, nothingPlaying, positionMs]);
 
   const was = useRef(isPlaying);
   useEffect(() => {
     if (was.current === isPlaying) return;
     was.current = isPlaying;
-    if (thump) { thump.currentTime = 0; thump.play().catch(noop); }
+    if (sounds.on) { thump.currentTime = 0; thump.play().catch(noop); }
   }, [isPlaying]);
-
-  // A song counts as played after 15 seconds. Played records wear.
-  useEffect(() => {
-    if (!trackId || !isPlaying) return;
-    const timer = setTimeout(() => {
-      const plays = JSON.parse(localStorage.getItem('local_track_plays') || '{}');
-      plays[trackId] = (plays[trackId] || 0) + 1;
-      localStorage.setItem('local_track_plays', JSON.stringify(plays));
-    }, 15000);
-    return () => clearTimeout(timer);
-  }, [trackId, isPlaying]);
 
   // Another turntable for every song, if wanted
   const song = useRef('');
@@ -134,40 +164,58 @@ function Deck({ look, change, onLeave }: { look: Look; change: (c: Partial<Look>
 
   // ---------- the look ----------
 
-  const { wearGrade } = useTrackWear(trackId);
+  const wearGrade = useTrackWear(trackId, isPlaying), wear = look.wear ?? wearGrade;
+  const here = !!state.deviceId && state.deviceId === speaker.id, loud = (state.volume ?? 100) / 100;
+  useEffect(() => { sounds.on = look.sounds && (!PHONE || demo.on || here); sounds.crackle(isPlaying && !nothingPlaying ? wear * loud : 0); }, [look.sounds, here, isPlaying, nothingPlaying, wear, loud]);
+  useEffect(() => () => sounds.crackle(0), []);
   const autoPressing = useMemo(() => (albumArtUrl ? pick(PRESSINGS, albumArtUrl) : 'classic'), [albumArtUrl]);
   const deck = DECKS.find(d => d.id === look.deck)!;
-  const read = useCallback(() => ({ isPlaying, durationMs, progressMs: positionMs(), hasRecord: !nothingPlaying }), [isPlaying, durationMs, positionMs, nothingPlaying]);
+  const read = useCallback(() => ({ isPlaying, durationMs, progressMs: positionMs(), hasRecord: !nothingPlaying, title: state.trackName, speed, volume: loud, wear, shuffle: state.shuffle }), [isPlaying, durationMs, positionMs, nothingPlaying, state.trackName, state.shuffle, speed, loud, wear]);
+  const onControl = (control: Control, value = 0) => {
+    switch (control) {
+      case 'Start': case 'Lever': setPlay(!isPlaying); break;
+      case 'Volume': case 'VolumeKnob': setVolume(Math.round(value * 100)); break;
+      case 'Speed33': case 'Speed45': case 'Speed78': setRpm(Number(control.slice(5)) as Speed); break;
+      case 'Lamp': change({ light: !look.light }); break;
+      case 'Shuffle': setShuffle(!state.shuffle); break;
+      case 'Wear': change({ wear: Math.round(value * 100) / 100 }); break;
+      case 'Previous': skip(-1); break;
+      case 'Next': skip(1); break;
+    }
+  };
 
   return (
     <>
-      <Stage deck={look.deck} pressing={look.pressing ?? autoPressing} cover={albumArtUrl} wear={look.wear ?? wearGrade} light={look.light} read={read} free={free}
+      <Stage deck={look.deck} pressing={look.pressing ?? autoPressing} cover={albumArtUrl} light={look.light} read={read} free={free} player={player}
         onNeedleMove={setNeedle} onNeedle={p => { seek(p * durationMs); if (!isPlaying) setPlay(true); }} onPark={() => { if (isPlaying) setPlay(false); }}
         onScrub={ms => { scrub.current = Math.max(0, Math.min(durationMs, (scrub.current ?? positionMs()) + ms)); setPosition(scrub.current); }}
-        onScrubEnd={() => { if (scrub.current !== null) seek(scrub.current); scrub.current = null; }} onStartStop={() => setPlay(!isPlaying)} />
+        onScrubEnd={() => { if (scrub.current !== null) seek(scrub.current); scrub.current = null; }} onControl={onControl} />
 
       <div className={`page ${open ? 'with-panel' : ''} ${clean ? 'clean' : ''}`}>
         <header>
           <div className="brand"><h1>Vinyl Deck</h1>{demo.on && <span className="tag">Demo</span>}<p className="deck-name">{deck.label}</p></div>
           <div className="tools">
             {demo.on && <button type="button" className="text" onClick={onLeave}>Leave demo</button>}
+            <IconButton icon="centre" label="Centre the turntable" onClick={() => player.current?.home()} />
             <IconButton icon="look" label="Look" pressed={open === 'look'} onClick={() => setOpen(open === 'look' ? null : 'look')} />
             <IconButton icon={look.light ? 'moon' : 'sun'} label={look.light ? 'Dark room' : 'Light room'} onClick={() => change({ light: !look.light })} />
             <IconButton icon="full" label="Full screen" onClick={toggleClean} />
           </div>
         </header>
-        {clean && <button type="button" className="leave" onClick={toggleClean}><Icon name="leave" />Exit full screen</button>}
+        {clean && <div className="leave"><button type="button" onClick={() => player.current?.home()}><Icon name="centre" />Centre</button><button type="button" onClick={toggleClean}><Icon name="leave" />Exit full screen</button></div>}
 
         <section className="now" aria-label="Now playing">
           <h2 aria-live="polite">{nothingPlaying ? 'Pick a record' : state.trackName}</h2>
           <p className="muted">{nothingPlaying ? 'Nothing is playing. Choose one from the shelf.' : state.artistName}</p>
-          <Progress key={trackId} position={positionMs} duration={nothingPlaying ? 0 : durationMs} needle={needle} onSeek={seek} />
+          <Progress key={trackId} position={positionMs} duration={nothingPlaying ? 0 : durationMs} needle={needle} onSeek={wind} />
           <div className="buttons">
-            <IconButton icon="previous" label="Previous song" onClick={() => after(controls.skipToPrevious())} />
+            <IconButton icon="shuffle" label="Shuffle" pressed={state.shuffle} onClick={() => setShuffle(!state.shuffle)} />
+            <IconButton icon="previous" label="Previous song" onClick={() => skip(-1)} />
             <IconButton icon={isPlaying ? 'pause' : 'play'} label={isPlaying ? 'Pause' : 'Play'} big onClick={() => setPlay(!isPlaying)} />
-            <IconButton icon="next" label="Next song" onClick={() => after(controls.skipToNext())} />
+            <IconButton icon="next" label="Next song" onClick={() => skip(1)} />
+            <IconButton icon="speaker" label={state.deviceName ? `Sound, playing on ${here ? 'this page' : state.deviceName}` : 'Sound'} pressed={open === 'sound'} onClick={() => setOpen(open === 'sound' ? null : 'sound')} />
           </div>
-          {problem && <p className="problem" role="alert">{problem}</p>}
+          {problem?.kind === 'device' || (!demo.on && station === 'login' && !problem && nothingPlaying) ? <NoPlayer /> : problem && <p className="problem" role="alert">{problem.text}</p>}
         </section>
 
         <div className="free" ref={free} />
@@ -176,25 +224,37 @@ function Deck({ look, change, onLeave }: { look: Look; change: (c: Partial<Look>
           <div className="segments">
             {(['albums', 'playlists'] as const).map(t => <button type="button" key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t === 'albums' ? 'Albums' : 'Playlists'}</button>)}
           </div>
-          <Shelf key={tab} records={tab === 'albums' ? albums : playlists} failed={failed[tab]} onRetry={load} onSelect={r => setOpen(open === r ? null : r)} selected={open && open !== 'look' ? open.id : null}
+          <Shelf key={tab} records={tab === 'albums' ? albums : playlists} failed={failed[tab]} onRetry={load} onSelect={r => setOpen(open === r ? null : r)} selected={open && typeof open === 'object' ? open.id : null}
             empty={tab === 'albums' ? 'No albums yet. Save one in Spotify and it stands here.' : 'No playlists yet.'} />
         </nav>
 
-        {open === 'look' && <Settings look={look} autoPressing={autoPressing} autoWear={wearGrade} device={state.deviceName} cover={albumArtUrl} onChange={change} onClose={() => setOpen(null)} />}
-        {open && open !== 'look' && <Sleeve key={open.kind + open.id} record={open} playing={trackId} onPlay={s => playRecord(open, s)} onTrack={t => putOn(open, t)} onClose={() => setOpen(null)} />}
+        {open === 'look' && <Settings look={look} autoPressing={autoPressing} autoWear={wearGrade} device={state.deviceName} cover={albumArtUrl} onSound={() => setOpen('sound')} onChange={change} onClose={() => setOpen(null)} />}
+        {open === 'sound' && <Sound volume={nothingPlaying ? null : state.volume} speed={speed} current={state.deviceId} onVolume={setVolume} onSpeed={setRpm} onDevice={id => { speaker.touch(); after(controls.moveTo(id, isPlaying), 900); }} onClose={() => setOpen(null)} />}
+        {open && typeof open === 'object' && <Sleeve key={open.kind + open.id} record={open} playing={trackId} onPlay={s => playRecord(open, s)} onTrack={t => putOn(open, t)} onClose={() => setOpen(null)} />}
       </div>
     </>
   );
 }
 
-function Welcome({ look, message, onDemo }: { look: Look; message: string; onDemo: () => void }) {
+function Welcome({ look, change, message, onDemo }: { look: Look; change: (c: Partial<Look>) => void; message: string; onDemo: () => void }) {
   const free = useRef<HTMLDivElement>(null);
   const [spinning, setSpinning] = useState(true);
   const [at, setAt] = useState(0.3);
+  const [bench, setBench] = useState({ speed: 33 as Speed, volume: 0.8, shuffle: false, wear: 0 });      // nothing plays here yet, but everything can be tried
+  const player = useRef<Player>(null);
+  const onControl = (control: Control, value = 0) => {
+    if (control === 'Start' || control === 'Lever') setSpinning(!spinning);
+    else if (control === 'Lamp') change({ light: !look.light });
+    else if (control.startsWith('Speed')) setBench({ ...bench, speed: Number(control.slice(5)) as Speed });
+    else if (control === 'Shuffle') setBench({ ...bench, shuffle: !bench.shuffle });
+    else if (control === 'Wear') setBench({ ...bench, wear: value });
+    else if (control === 'Previous' || control === 'Next') player.current?.wind(control === 'Next' ? 1 : -1);
+    else setBench({ ...bench, volume: value });
+  };
   return (
     <>
-      <Stage deck={look.deck} pressing="classic" cover="" wear={0} light={look.light} free={free} read={() => ({ isPlaying: spinning, progressMs: at, durationMs: 1, hasRecord: true })}
-        onNeedle={p => { setAt(p); setSpinning(true); }} onPark={() => setSpinning(false)} onStartStop={() => setSpinning(!spinning)} onNeedleMove={noop} onScrub={noop} onScrubEnd={noop} />
+      <Stage deck={look.deck} pressing="classic" cover="" light={look.light} free={free} player={player} read={() => ({ isPlaying: spinning, progressMs: at, durationMs: 1, hasRecord: true, title: 'Vinyl Deck', ...bench })}
+        onNeedle={p => { setAt(p); setSpinning(true); }} onPark={() => setSpinning(false)} onControl={onControl} onNeedleMove={noop} onScrub={noop} onScrubEnd={noop} />
       <main className="page welcome">
         <section>
           <h1>Vinyl Deck</h1>
@@ -204,7 +264,7 @@ function Welcome({ look, message, onDemo }: { look: Look; message: string; onDem
             <button type="button" className="second" onClick={onDemo}>Try it without Spotify</button>
           </div>
           {message && <p className="problem" role="alert">{message}</p>}
-          <p className="small">The music plays in your Spotify app, this page is the turntable. Starting and stopping needs Spotify Premium. The demo has its own records and plays right here.</p>
+          <p className="small">The music plays right here or on any device where Spotify is open. This needs Spotify Premium. The demo has its own records and needs no account.</p>
         </section>
         <div className="free" ref={free} />
       </main>
@@ -233,7 +293,7 @@ export default function App() {
   const [top, bottom] = look.light ? deck.light : deck.dark;
   return (
     <div className={`app ${look.light ? 'light' : 'dark'}`} style={{ '--top': top, '--bottom': bottom } as React.CSSProperties}>
-      {where === 'welcome' && <Welcome look={look} message={message} onDemo={() => { demo.begin(); setWhere('deck'); }} />}
+      {where === 'welcome' && <Welcome look={look} change={change} message={message} onDemo={() => { demo.begin(); setWhere('deck'); }} />}
       {where === 'deck' && <Deck look={look} change={change} onLeave={() => { demo.end(); setWhere('welcome'); }} />}
     </div>
   );
