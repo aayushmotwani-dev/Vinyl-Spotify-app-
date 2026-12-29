@@ -4,28 +4,52 @@ A 3D record player for Spotify. Your albums and playlists stand on a shelf. Take
 
 Try it: https://web-aayush-s-projectss.vercel.app (choose "Try it without Spotify" if you have no account)
 
-![Walnut turntable with a black record and a shelf of albums below](docs/images/player.webp)
+![Turning the record, moving the needle and choosing an album from the shelf](docs/images/moving.webp)
+
+## Using it
+
+Everything on the turntable can be used with the mouse or a finger.
+
+| To do this | Use this |
+| --- | --- |
+| Play or pause | The start key, or the space bar. You can also put the arm back on its rest. |
+| Jump in the song | Take the needle and put it down somewhere else |
+| Go back or forward a little | Turn the record by hand, one turn is five seconds |
+| Change the volume | The slider or knob on the turntable, or the speaker button |
+| Look around | Drag the background, zoom with the wheel or two fingers |
+| Go back to the normal view | The Centre button at the top |
+
+You hear the needle, the crackle and the turning. Next and previous wind the record to its new place. The lamp, the arm lift and the speed keys work too, and some turntables have keys for previous, next and shuffle and a knob for wear.
+
+![Close-ups of the level meters, the keys and display, the inlaid front and the circuit board](docs/images/details.webp)
+
+## The shelf
+
+Your saved albums and playlists and your liked songs stand on a shelf. The sleeves show the real covers, and each spine takes its colour from the cover. Longer records have thicker spines. Choose one to see its songs.
 
 ![Light grey turntable next to an open album with its songs](docs/images/sleeve.webp)
 
+## Turntables, vinyl and wear
+
+There are seven turntables and eight kinds of vinyl, in light and dark. The page can also pick another turntable for every song.
+
+| Walnut and brass | Clear acrylic |
+| --- | --- |
+| ![Walnut turntable with a black record](docs/images/player.webp) | ![Clear turntable with a visible motor and circuit board](docs/images/clear.webp) |
+
 ![Rosewood and brass turntable with the settings open](docs/images/look.webp)
 
-![Clear acrylic turntable with a visible motor](docs/images/clear.webp)
+Records wear a little with every play. There are four grades, from new to deep scratches, and you can also choose one yourself.
+
+![The same record new, used and with deep scratches](docs/images/wear.webp)
 
 <img src="docs/images/phone.webp" width="300" alt="The app on a phone">
 
-## What it does
+## With and without Spotify
 
-- Plays your saved albums, playlists and liked songs, in the page itself or on any other device where Spotify is open
-- The sleeves on the shelf show the real covers, and the spine takes its colour from the cover. Longer records have thicker spines.
-- The needle follows the song. Drag the arm to jump, put it back on its rest to pause.
-- Turn the record by hand to go back or forward, one turn is five seconds. Next and previous wind the record there. You hear the needle, the crackle and the turning.
-- The controls on the turntables work: start, speed, volume, lamp, arm lift, shuffle, and on some decks previous, next and wear
-- Seven turntables, eight kinds of vinyl and four grades of wear, from new to deep scratches. Records wear a little with every play.
-- Drag the background to look around, zoom with the wheel or two fingers, and go back with the Centre button
-- A demo with twelve invented records. The music is made in the browser, no recordings are used.
+The demo has twelve invented records. Its music is made in the browser, no recordings are used.
 
-Playing needs Spotify Premium. The page uses Spotify's Web Playback SDK and becomes a player of its own. In a browser without copy protection (Widevine) that is not possible. Then the page works as a remote control: it looks for a phone or computer where Spotify is open and starts as soon as it finds one.
+With your own account you need Spotify Premium. The page uses Spotify's Web Playback SDK and becomes a player of its own. In a browser without copy protection (Widevine) that is not possible. Then the page works as a remote control: it looks for a phone or computer where Spotify is open and starts as soon as it finds one.
 
 Spotify does not allow other speeds. With your own account the 45 and 78 keys change how fast the platter turns, in the demo they also change the music.
 
@@ -76,6 +100,7 @@ Set the root directory of the project to `apps/web`, otherwise the login functio
 - The shelf shows the first 50 albums and playlists, and the first 50 songs of each
 - Spotify does not share the songs of some playlists. They can still be played.
 - The turntable needs WebGL 2. Without it, the app shows a picture and the buttons still work.
+- Playing in the page was tested with a stand-in for Spotify, not yet with a real account
 - Tested in Chrome at ten screen sizes. Not yet tested on a real phone, in Safari or in Firefox.
 
 ## License
