@@ -100,7 +100,15 @@ export async function handleCallback() {
   window.history.replaceState({}, document.title, '/');
 }
 
-export async function refreshAccessToken() {
+// Several requests can find the token expired at the same time. They share one refresh.
+let refreshing: Promise<string | null> | null = null;
+
+export function refreshAccessToken() {
+  refreshing ??= requestToken().finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+async function requestToken() {
   try {
     const response = await fetch('/api/spotify/refresh', {
       method: 'POST',

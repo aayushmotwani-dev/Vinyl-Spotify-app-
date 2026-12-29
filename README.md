@@ -1,104 +1,77 @@
-# Retro Vinyl Spotify Player
+# Vinyl Deck
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Node.js Version](https://img.shields.io/badge/Node.js-20.19+-green.svg)](https://nodejs.org/)
+A 3D record player for Spotify. Your albums and playlists stand on a shelf. Take one, put it on, and move the needle or turn the record by hand.
 
-![Retro Turntable](docs/images/retro-turntable.png)
+Try it: https://web-aayush-s-projectss.vercel.app (choose "Try it without Spotify" if you have no account)
 
-A Spotify web player that turns your albums and playlists into a vinyl collection. Pick a record from the crate, put it on the turntable and it plays. Built with React, TypeScript and Vite, with the login running in Vercel functions.
+![Walnut turntable with a black record and a shelf of albums below](docs/images/player.webp)
 
-### Gallery
-<p align="center">
-  <img src="docs/images/clear-tech-turntable.png" width="48%" alt="Clear acrylic turntable" />
-  <img src="docs/images/config-menu.png" width="48%" alt="Settings menu for turntable style and wear" />
-</p>
+![Light grey turntable next to an open album with its songs](docs/images/sleeve.webp)
 
-## Features
-- 💽 **Interactive Vinyl Crates:** Browse your Saved Albums, Playlists, and Liked Songs as physical vinyl records in a "crate-digger" style interface.
-- 🎨 **Dynamic Vinyl Sleeves & Spines:** The longer the album or playlist, the thicker its spine.
-- ✨ **Animations:** The platter turns, the tonearm moves and records slide out of their sleeves, all with CSS.
-- 🖌️ **Multiple Turntable Styles & Wear Grades:** Choose a turntable style (Retro Wood, Clear Acrylic, Technics and more) and how worn it looks.
-- ⚡ **Performance:** Memoized React components, progress updates through `requestAnimationFrame` and WebP images.
-- 📱 **Responsive Layout:** Works on desktop and phones, with a bottom sheet on small screens.
+![Rosewood and brass turntable with the settings open](docs/images/look.webp)
 
----
+![Clear acrylic turntable with a visible motor](docs/images/clear.webp)
 
-## Getting Started
+<img src="docs/images/phone.webp" width="300" alt="The app on a phone">
 
-### Prerequisites
-1. **Node.js** 20.19 or newer
-2. **npm**, **yarn**, or **pnpm**
-3. A **Spotify Premium Account** 
-   > **Note**: The Spotify Web Playback SDK strictly requires a Premium account to stream full tracks. If a free user logs in, they will be able to browse their crates, but playback will fail or prompt an error.
+## What it does
 
-### 1. Create a Spotify Developer App
-To run this application, you need to create your own Spotify Developer App to get a Client ID.
-1. Go to the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and log in.
-2. Click **Create app**.
-3. Fill in the App name and description.
-4. For the **Redirect URIs**, add the following:
-   - `http://127.0.0.1:5173/callback` (for local development; Spotify does not accept `localhost`)
-   - `https://your-vercel-domain.vercel.app/callback` (if you are deploying to Vercel)
-5. Under "Which API/SDKs are you planning to use?", check **Web API** and **Web Playback SDK**.
-6. Save and go to your app settings to find your **Client ID**. (You do NOT need a Client Secret because this app uses modern PKCE authentication).
+- Plays your saved albums, playlists and liked songs. Longer records have thicker spines.
+- The needle follows the song. Drag the arm to jump, put it back on its rest to pause.
+- Turn the record by hand to go back or forward, one turn is five seconds
+- Seven turntables, eight kinds of vinyl and four grades of wear. Records wear a little with every play.
+- Drag the background to look around, double-click it to go back
+- A demo with twelve invented records. The music is made in the browser, no recordings are used.
 
-### 2. Project Setup
-Clone this repository and install dependencies:
+The music itself plays in your Spotify app. This page is a remote control that looks like a turntable, so Spotify has to be open on your computer or phone. Starting, stopping and seeking needs Spotify Premium.
+
+## How it works
+
+The turntables are modelled in Blender with Python scripts ([models](models)) and drawn with three.js. The groove reflections come from a normal map of one radius and an anisotropic material, so the light bands stay in place while the record turns.
+
+The arm uses real pivot geometry. The angle for a groove follows from the law of cosines with the distance from pivot to spindle and the length of the arm, so the needle really stands on the part of the record that is playing.
+
+All requests to Spotify go through one function in `apps/web/src/api.ts`. In the demo, `demo.ts` answers them instead. The rest of the app does not know the difference, which also makes it easy to test.
+
+The login uses PKCE. Two small Vercel functions exchange and refresh the token and keep the refresh token in an HttpOnly cookie.
+
+## Run it yourself
+
+You need Node.js 22.18 or newer.
 
 ```bash
 git clone https://github.com/aayushmotwani-dev/Vinyl-Spotify-app-.git
 cd Vinyl-Spotify-app-
 npm install
-```
-
-### 3. Environment Variables
-Create a new file named `.env.local` in the `apps/web` folder (you can also copy the included `apps/web/.env.example`). 
-
-Add your Spotify Client ID to the file like this:
-
-```env
-VITE_SPOTIFY_CLIENT_ID=your_spotify_client_id_here
-```
-
-*(Note: We use `.env.local` instead of a regular `.env` file because it is included in the `.gitignore`. This ensures that if you decide to push your own version of this code to GitHub later, your personal Spotify credentials will remain completely safe and hidden from the public!)*
-
-### 4. Run the Development Server
-Start the Vite development server:
-
-```bash
 npm run dev
 ```
-Open your browser and navigate to `http://127.0.0.1:5173`.
 
-> **Login needs the Vercel CLI:** `npm run dev` only starts the frontend. The Spotify login also needs the functions in `apps/web/api`, which run with `vercel dev`. See [apps/web/README.md](apps/web/README.md).
+Open http://127.0.0.1:5173. The demo works right away.
 
-> **Network Note:** Depending on your network router, you may need to whitelist your local IP address in the Spotify Developer Dashboard if you want to access the app from your phone on the same WiFi network.
+```bash
+npm test
+npm run lint
+npm run build
+```
 
----
+### With your own Spotify account
 
-## Deployment (Vercel)
+1. Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and choose Web API.
+2. Add `http://127.0.0.1:3000/callback` as a redirect URI. Spotify does not accept `localhost`.
+3. Copy `apps/web/.env.example` to `apps/web/.env.local` and enter your client ID. A client secret is not needed.
+4. Start it with `vercel dev` and open http://127.0.0.1:3000. The login needs the functions in `apps/web/api`, which `npm run dev` does not start. The details are in [apps/web/README.md](apps/web/README.md).
 
-This project is configured to be easily deployed on Vercel. The authentication flow uses Vercel Serverless Functions located in the `apps/web/api/` directory to securely refresh your Spotify token.
+### Deploy to Vercel
 
-1. **Install the Vercel CLI:** `npm i -g vercel`
-2. **Link the project:** Run `vercel` from the root directory, and set the project's **Root Directory** to `apps/web` in Vercel Settings (otherwise the serverless functions in `apps/web/api` will not deploy and `/callback` returns 404). When prompted to set up and deploy the project, answer **Yes**.
-3. **Configure Environment Variables:** Before finishing the deployment, make sure to add your `VITE_SPOTIFY_CLIENT_ID` in your Vercel Project Settings online (Settings > Environment Variables).
-4. **Update Spotify Dashboard:** Copy your new Vercel production URL (e.g., `https://your-app.vercel.app/callback`) and add it to the **Redirect URIs** section in your Spotify Developer Dashboard.
-5. **Deploy:** Run `vercel --prod` to deploy your app to production!
+Set the root directory of the project to `apps/web`, otherwise the login functions are missing. Add `VITE_SPOTIFY_CLIENT_ID` as an environment variable, and `https://your-domain/callback` as a redirect URI in the Spotify dashboard.
 
----
+## Known limits
 
-## Roadmap & Known Issues
-- **Touch gestures:** Moving the platter and tonearm by touch still needs work on phones.
-- **More turntables:** I would like to add more styles.
-
----
-
-## Technology Stack
-- **Frontend:** React 18, TypeScript, Vite
-- **Styling:** Vanilla CSS with custom design tokens, modern pseudo-selectors, and hardware-accelerated transforms
-- **Backend/Auth:** Vercel Serverless Functions (Node.js) for PKCE token exchange and refreshing
-- **APIs:** Spotify Web API & Spotify Web Playback SDK
+- The shelf shows the first 50 albums and playlists, and the first 50 songs of each
+- Spotify does not share the songs of some playlists. They can still be played.
+- The turntable needs WebGL 2. Without it, the app shows a picture and the buttons still work.
+- Tested in Chrome at ten screen sizes. Not yet tested on a real phone, in Safari or in Firefox.
 
 ## License
-MIT License
+
+MIT

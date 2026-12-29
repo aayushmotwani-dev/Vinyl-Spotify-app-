@@ -9,3 +9,10 @@ dist-ssr
 # Dev-only notes
 AI_CONTEXT.md
 CLAUDE.md
+
+# Made by the Blender scripts
+models/out
+models/tex
+models/node_modules
+models/nagari.ttf
+__pycache__

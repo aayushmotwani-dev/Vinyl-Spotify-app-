@@ -1,5 +1,19 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { getValidAccessToken } from './auth';
+import { demo } from './demo';
+
+const API = 'https://api.spotify.com/v1';
+const NO_DEVICE = 'No active device found on Spotify. Please open Spotify on your phone or laptop and play a track first.';
+
+/** All calls to Spotify go through here. In the demo they are answered on this page. Null means not logged in. */
+async function spotify(path: string, init: RequestInit = {}): Promise<Response | null> {
+  if (demo.on) return demo.answer(path, init);
+  const token = await getValidAccessToken();
+  if (!token) return null;
+  return fetch(API + path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } });
+}
+
+const artists = (list?: { name: string }[]) => (list ?? []).map(a => a.name).join(', ');
 
 export interface NowPlayingState {
   isPlaying: boolean;
@@ -13,367 +27,139 @@ export interface NowPlayingState {
   nothingPlaying: boolean;
 }
 
-export function useNowPlaying() {
-  const [state, setState] = useState<NowPlayingState | null>(null);
-  const progressRef = useRef<number>(0);
-  const isPlayingRef = useRef<boolean>(false);
-  const [now] = useState(() => Date.now());
-  const lastUpdateRef = useRef<number>(now);
-  const requestRef = useRef<number>(0);
-  const lastSeekTimeRef = useRef<number>(0);
+const NOTHING: NowPlayingState = { isPlaying: false, progressMs: 0, durationMs: 0, trackId: '', trackName: '', artistName: '', albumArtUrl: '', deviceName: null, nothingPlaying: true };
 
-  const setOptimisticProgress = useCallback((newProgressMs: number) => {
-    progressRef.current = newProgressMs;
-    lastUpdateRef.current = Date.now();
-    lastSeekTimeRef.current = Date.now();
-    setState(prev => prev ? { ...prev, progressMs: newProgressMs } : prev);
+export function useNowPlaying(active: boolean) {
+  const [state, setState] = useState<NowPlayingState>(NOTHING);
+  // The position runs on between two answers from Spotify. Reading it does not redraw the page.
+  const clock = useRef({ at: 0, since: 0, running: false, length: 0 });
+  const lastTouch = useRef(0);
+
+  const positionMs = useCallback(() => {
+    const c = clock.current;
+    return Math.max(0, Math.min(c.length, c.at + (c.running ? Date.now() - c.since : 0)));
   }, []);
 
-  const setOptimisticIsPlaying = useCallback((isPlaying: boolean) => {
-    isPlayingRef.current = isPlaying;
-    lastUpdateRef.current = Date.now();
-    lastSeekTimeRef.current = Date.now();
-    setState(prev => prev ? { ...prev, isPlaying } : prev);
+  const setPosition = useCallback((ms: number) => {
+    Object.assign(clock.current, { at: ms, since: Date.now() });
+    lastTouch.current = Date.now();
   }, []);
 
-  const fetchPlayerState = useCallback(async () => {
-    const token = await getValidAccessToken();
-    if (!token) return;
+  const setPlaying = useCallback((isPlaying: boolean) => {
+    Object.assign(clock.current, { at: positionMs(), since: Date.now(), running: isPlaying });
+    lastTouch.current = Date.now();
+    setState(s => ({ ...s, isPlaying }));
+  }, [positionMs]);
 
+  const refetch = useCallback(async () => {
     try {
-      const response = await fetch('https://api.spotify.com/v1/me/player', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-
-      if (response.status === 204) {
-        // Nothing playing
-        setState((prev) => prev ? {
-          ...prev,
-          nothingPlaying: true,
-          isPlaying: false,
-        } : null);
-        isPlayingRef.current = false;
+      const response = await spotify('/me/player');
+      if (!response) return;
+      if (response.status !== 204 && !response.ok) throw new Error(`Spotify answered ${response.status}`);
+      const data = response.status === 204 ? null : await response.json();
+      if (!data?.item) {
+        clock.current.running = false;
+        setState(s => (s.nothingPlaying && !s.isPlaying ? s : { ...s, nothingPlaying: true, isPlaying: false }));
         return;
       }
-
-      if (!response.ok) throw new Error('Failed to fetch player state');
-
-      const data = await response.json();
-      
-      if (!data || !data.item) {
-        setState((prev) => prev ? {
-          ...prev,
-          nothingPlaying: true,
-          isPlaying: false,
-        } : null);
-        isPlayingRef.current = false;
-        return;
-      }
-
-      const progress = data.progress_ms || 0;
-      const isPlaying = data.is_playing;
-      
-      // If we just sought within the last 3.5 seconds, ignore stale server progress
-      if (Date.now() - lastSeekTimeRef.current < 3500) {
-        isPlayingRef.current = isPlaying;
-        setState((prev) => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            isPlaying,
-            durationMs: data.item.duration_ms,
-            trackId: data.item.id || data.item.uri,
-            trackName: data.item.name,
-            artistName: data.item.artists.map((a: any) => a.name).join(', '),
-            albumArtUrl: data.item.album?.images?.[0]?.url || '',
-            deviceName: data.device?.name || null,
-            nothingPlaying: false,
-          };
-        });
-        return;
-      }
-
-      progressRef.current = progress;
-      isPlayingRef.current = isPlaying;
-      lastUpdateRef.current = Date.now();
-
-      const currentDeviceId = data.device?.id;
-      if (currentDeviceId) {
-        localStorage.setItem('last_spotify_device_id', currentDeviceId);
-      }
-
-      setState({
-        isPlaying,
-        progressMs: progress,
+      if (data.device?.id) localStorage.setItem('last_spotify_device_id', data.device.id);
+      // Right after a click Spotify still reports the old position and state for a moment
+      const touched = Date.now() - lastTouch.current < 3500;
+      const next: NowPlayingState = {
+        isPlaying: data.is_playing,
+        progressMs: data.progress_ms || 0,
         durationMs: data.item.duration_ms,
         trackId: data.item.id || data.item.uri,
         trackName: data.item.name,
-        artistName: data.item.artists.map((a: any) => a.name).join(', '),
-        albumArtUrl: data.item.album?.images?.[0]?.url || '',
+        artistName: artists(data.item.artists) || data.item.show?.name || '',
+        albumArtUrl: (data.item.album ?? data.item).images?.[0]?.url || '',
         deviceName: data.device?.name || null,
         nothingPlaying: false,
+      };
+      setState(s => {
+        const sameTrack = s.trackId === next.trackId;
+        if (touched && sameTrack) next.isPlaying = s.isPlaying;
+        if (!touched || !sameTrack) clock.current = { at: next.progressMs, since: Date.now(), running: next.isPlaying, length: next.durationMs };
+        return next;
       });
-
     } catch (e) {
-      console.error(e);
+      console.warn('Could not read the player', e);
     }
   }, []);
 
-  // Polling effect (every 3 seconds)
   useEffect(() => {
-    (async () => { await fetchPlayerState(); })();
-    const intervalId = setInterval(fetchPlayerState, 3000);
-    return () => clearInterval(intervalId);
-  }, [fetchPlayerState]);
+    if (!active) return;
+    const first = setTimeout(refetch, 0);
+    const timer = setInterval(refetch, 3000);
+    return () => { clearTimeout(first); clearInterval(timer); };
+  }, [active, refetch]);
 
-  // requestAnimationFrame effect for smooth progress updates
-  // Throttled to ~30fps to reduce React reconciliation overhead
-  const lastStateUpdateRef = useRef<number>(0);
-  useEffect(() => {
-    const animate = () => {
-      if (isPlayingRef.current) {
-        const now = Date.now();
-        const delta = now - lastUpdateRef.current;
-        const newProgress = progressRef.current + delta;
-        
-        // Only push to React state every ~33ms (≈30fps)
-        // The record CSS rotation still runs at 60fps via the compositor
-        if (now - lastStateUpdateRef.current >= 33) {
-          lastStateUpdateRef.current = now;
-          setState((prev) => {
-            if (!prev || prev.nothingPlaying) return prev;
-            return { ...prev, progressMs: newProgress };
-          });
-        }
-      }
-      requestRef.current = requestAnimationFrame(animate);
+  return { state, refetch, positionMs, setPosition, setPlaying };
+}
+
+/** The buttons. Every function returns a message when Spotify refuses. */
+export function useTransportControls(onProblem: (message: string) => void) {
+  return useMemo(() => {
+    const send = async (method: 'PUT' | 'POST', path: string, params: Record<string, string> = {}, body?: object) => {
+      const device = localStorage.getItem('last_spotify_device_id');
+      const query = new URLSearchParams(device ? { device_id: device, ...params } : params).toString();
+      try {
+        const response = await spotify(`/me/player/${path}${query ? `?${query}` : ''}`, { method, ...(body ? { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } } : {}) });
+        if (!response || response.ok) return;
+        if (response.status === 404) { localStorage.removeItem('last_spotify_device_id'); onProblem(NO_DEVICE); }
+        else if (response.status === 403) onProblem('Spotify refused this. Playing music needs a Premium account.');
+        else if (response.status === 429) onProblem('Too many requests to Spotify. Wait a moment and try again.');
+        else onProblem('Spotify could not do this. Please try again.');
+      } catch { onProblem('No connection to Spotify.'); }
     };
-
-    requestRef.current = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(requestRef.current!);
-  }, []);
-
-  return { state, refetch: fetchPlayerState, setOptimisticProgress, setOptimisticIsPlaying };
+    return {
+      play: () => send('PUT', 'play'),
+      pause: () => send('PUT', 'pause'),
+      seek: (positionMs: number) => send('PUT', 'seek', { position_ms: String(Math.round(positionMs)) }),
+      skipToNext: () => send('POST', 'next'),
+      skipToPrevious: () => send('POST', 'previous'),
+      toggleShuffle: (on: boolean) => send('PUT', 'shuffle', { state: String(on) }),
+      playContext: (context_uri: string, track?: string) => send('PUT', 'play', {}, { context_uri, ...(track ? { offset: { uri: track } } : {}) }),
+      playTracks: (uris: string[], track?: string) => send('PUT', 'play', {}, { uris, ...(track ? { offset: { uri: track } } : {}) }),
+    };
+  }, [onProblem]);
 }
 
-export function useTransportControls(onNoDevice?: () => void) {
-  const putCommand = useCallback(async (endpoint: string, params: Record<string, string> = {}) => {
-    const token = await getValidAccessToken();
-    if (!token) return;
+export interface Track { id: string; uri: string; name: string; durationMs: number }
+/** A record in the crate: an album, a playlist or the liked songs */
+export interface CrateRecord { id: string; uri: string | null; name: string; by: string; image: string; thumb: string; tracks: number; durationMs: number; kind: 'album' | 'playlist' | 'liked'; songs?: Track[] }
 
-    const url = new URL(`https://api.spotify.com/v1/me/player/${endpoint}`);
-    const lastDeviceId = localStorage.getItem('last_spotify_device_id');
-    if (lastDeviceId && !params.device_id) {
-      url.searchParams.append('device_id', lastDeviceId);
-    }
-    
-    Object.keys(params).forEach(key => url.searchParams.append(key, params[key]));
-
-    const response = await fetch(url.toString(), {
-      method: 'PUT',
-      headers: { Authorization: `Bearer ${token}` }
-    });
-
-    if (response.status === 404) {
-      if (onNoDevice) onNoDevice();
-      else alert('No active device found on Spotify. Please open Spotify on your phone or laptop and play a track first.');
-    } else if (!response.ok && response.status !== 204) {
-      console.error(`Failed to execute ${endpoint}`);
-    }
-  }, [onNoDevice]);
-
-  const postCommand = useCallback(async (endpoint: string, params: Record<string, string> = {}) => {
-    const token = await getValidAccessToken();
-    if (!token) return;
-
-    const url = new URL(`https://api.spotify.com/v1/me/player/${endpoint}`);
-    const lastDeviceId = localStorage.getItem('last_spotify_device_id');
-    if (lastDeviceId && !params.device_id) {
-      url.searchParams.append('device_id', lastDeviceId);
-    }
-
-    Object.keys(params).forEach(key => url.searchParams.append(key, params[key]));
-
-    const response = await fetch(url.toString(), {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` }
-    });
-
-    if (response.status === 404) {
-      if (onNoDevice) onNoDevice();
-      else alert('No active device found on Spotify. Please open Spotify on your phone or laptop and play a track first.');
-    } else if (!response.ok && response.status !== 204) {
-      console.error(`Failed to execute ${endpoint}`);
-    }
-  }, [onNoDevice]);
-
-  const play = useCallback(() => putCommand('play'), [putCommand]);
-  const pause = useCallback(() => putCommand('pause'), [putCommand]);
-  const seek = useCallback((positionMs: number) => putCommand('seek', { position_ms: positionMs.toString() }), [putCommand]);
-  const skipToNext = useCallback(() => postCommand('next'), [postCommand]);
-  const skipToPrevious = useCallback(() => postCommand('previous'), [postCommand]);
-
-  const playContext = useCallback(async (context_uri: string, track_uri?: string) => {
-    const token = await getValidAccessToken();
-    if (!token) return;
-    
-    const body: any = { context_uri };
-    if (track_uri) {
-      body.offset = { uri: track_uri };
-    }
-
-    const lastDeviceId = localStorage.getItem('last_spotify_device_id');
-    const url = lastDeviceId 
-      ? `https://api.spotify.com/v1/me/player/play?device_id=${lastDeviceId}`
-      : 'https://api.spotify.com/v1/me/player/play';
-
-    const response = await fetch(url, {
-      method: 'PUT',
-      headers: { 
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(body)
-    });
-
-    if (response.status === 404) {
-      if (onNoDevice) onNoDevice();
-      else alert('No active device found on Spotify. Please open Spotify on your phone or laptop and play a track first.');
-    } else if (!response.ok && response.status !== 204) {
-      console.error('Failed to play context');
-    }
-  }, [onNoDevice]);
-
-  const playTracks = useCallback(async (uris: string[], track_uri?: string) => {
-    const token = await getValidAccessToken();
-    if (!token) return;
-    
-    const body: any = { uris };
-    if (track_uri) {
-      body.offset = { uri: track_uri };
-    }
-
-    const lastDeviceId = localStorage.getItem('last_spotify_device_id');
-    const url = lastDeviceId 
-      ? `https://api.spotify.com/v1/me/player/play?device_id=${lastDeviceId}`
-      : 'https://api.spotify.com/v1/me/player/play';
-
-    const response = await fetch(url, {
-      method: 'PUT',
-      headers: { 
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(body)
-    });
-
-    if (response.status === 404) {
-      if (onNoDevice) onNoDevice();
-      else alert('No active device found on Spotify. Please open Spotify on your phone or laptop and play a track first.');
-    } else if (!response.ok && response.status !== 204) {
-      console.error('Failed to play tracks');
-    }
-  }, [onNoDevice]);
-
-  const toggleShuffle = useCallback(async (state: boolean) => {
-    const token = await getValidAccessToken();
-    if (!token) return;
-    
-    await fetch(`https://api.spotify.com/v1/me/player/shuffle?state=${state}`, {
-      method: 'PUT',
-      headers: { Authorization: `Bearer ${token}` }
-    });
-  }, []);
-
-  return { play, pause, seek, skipToNext, skipToPrevious, playContext, playTracks, toggleShuffle };
+async function list(path: string): Promise<any[]> {
+  const response = await spotify(path);
+  if (!response) return [];
+  if (!response.ok) throw new Error(`Spotify answered ${response.status}`);
+  return ((await response.json()).items ?? []).filter(Boolean);
 }
+const track = (t: any): Track => ({ id: t.id ?? t.uri, uri: t.uri, name: t.name, durationMs: t.duration_ms });
 
-export async function getSavedAlbums() {
-  const token = await getValidAccessToken();
-  if (!token) return [];
-  const res = await fetch('https://api.spotify.com/v1/me/albums?limit=50', {
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  if (!res.ok) return [];
-  const data = await res.json();
-  if (data.items && data.items.length > 0) {
-    // Diagnostic logging removed for performance
-  }
-  return data.items.map((item: any) => ({
-    id: item.album.id,
-    uri: item.album.uri,
-    name: item.album.name,
-    artist: item.album.artists.map((a: any) => a.name).join(', '),
-    image: item.album.images?.[0]?.url || '',
-    total_tracks: item.album.total_tracks || 0,
-    total_duration_ms: item.album.tracks?.items?.reduce((sum: number, t: any) => sum + (t.duration_ms || 0), 0) || 0
+export async function getSavedAlbums(): Promise<CrateRecord[]> {
+  return (await list('/me/albums?limit=50')).filter(i => i.album).map(({ album }) => ({
+    id: album.id, uri: album.uri, name: album.name, by: artists(album.artists), image: album.images?.[0]?.url || '', thumb: album.images?.at(-1)?.url || '', kind: 'album',
+    tracks: album.total_tracks || 0, durationMs: (album.tracks?.items ?? []).reduce((sum: number, t: any) => sum + (t.duration_ms || 0), 0),
   }));
 }
 
-export async function getPlaylists() {
-  const token = await getValidAccessToken();
-  if (!token) return [];
-  const res = await fetch('https://api.spotify.com/v1/me/playlists?limit=50', {
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  if (!res.ok) return [];
-  const data = await res.json();
-  return data.items.map((item: any) => ({
-    id: item.id,
-    uri: item.uri,
-    name: item.name,
-    owner: item.owner.display_name,
-    image: item.images?.[0]?.url || '',
-    total_tracks: item.tracks?.total || 0
+export async function getPlaylists(): Promise<CrateRecord[]> {
+  return (await list('/me/playlists?limit=50')).map(p => ({
+    id: p.id, uri: p.uri, name: p.name, by: p.owner?.display_name || '', image: p.images?.[0]?.url || '', thumb: p.images?.at(-1)?.url || '', kind: 'playlist',
+    tracks: (p.items ?? p.tracks)?.total || 0, durationMs: 0,      // called tracks until February 2026
   }));
 }
 
-export async function getLikedSongs() {
-  const token = await getValidAccessToken();
-  if (!token) return [];
-  const res = await fetch('https://api.spotify.com/v1/me/tracks?limit=50', {
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  if (!res.ok) return [];
-  const data = await res.json();
-  return data.items.map((item: any) => ({
-    id: item.track.id,
-    uri: item.track.uri,
-    name: item.track.name,
-    duration_ms: item.track.duration_ms
-  }));
+export async function getLikedSongs(): Promise<Track[]> {
+  return (await list('/me/tracks?limit=50')).filter(i => i.track).map(i => track(i.track));
 }
 
-export async function getAlbumTracks(id: string) {
-  const token = await getValidAccessToken();
-  if (!token) return [];
-  const res = await fetch(`https://api.spotify.com/v1/albums/${id}/tracks?limit=50`, {
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  if (!res.ok) return [];
-  const data = await res.json();
-  return data.items.map((track: any) => ({
-    id: track.id,
-    uri: track.uri,
-    name: track.name,
-    duration_ms: track.duration_ms
-  }));
-}
-
-export async function getPlaylistTracks(id: string) {
-  const token = await getValidAccessToken();
-  if (!token) return [];
-  const res = await fetch(`https://api.spotify.com/v1/playlists/${id}/tracks?limit=50`, {
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  if (!res.ok) return [];
-  const data = await res.json();
-  return data.items.map((item: any) => ({
-    id: item.track.id,
-    uri: item.track.uri,
-    name: item.track.name,
-    duration_ms: item.track.duration_ms
-  }));
+/** The songs of a record. Entries that are no longer on Spotify come without data and are left out. */
+export async function getTracks(record: CrateRecord): Promise<Track[]> {
+  if (record.songs) return record.songs;
+  if (record.kind === 'album') return (await list(`/albums/${record.id}/tracks?limit=50`)).map(track);
+  return (await list(`/playlists/${record.id}/items?limit=50`)).map(i => i.item ?? i.track).filter(Boolean).map(track);
 }
 
 export function useTrackWear(trackId?: string) {

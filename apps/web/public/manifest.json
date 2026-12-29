@@ -1,13 +1,13 @@
 {
-  "name": "Vinyl Player",
+  "name": "Vinyl Deck",
   "short_name": "Vinyl",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#100b08",
+  "theme_color": "#100b08",
   "icons": [
     {
-      "src": "apple-touch-icon.png",
+      "src": "/apple-touch-icon.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

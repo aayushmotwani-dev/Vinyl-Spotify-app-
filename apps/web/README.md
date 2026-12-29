@@ -1,21 +1,21 @@
-# Vinyl Deck
+# Vinyl Deck, web app
 
-The web app: a virtual turntable that plays music from your Spotify account.
+React, TypeScript and Vite, with three.js for the turntable. What the app does is described in the [main README](../../README.md).
 
 ## Vercel Serverless Authentication
-This project uses Vercel Serverless Functions to securely handle Spotify OAuth and store the refresh token in an HttpOnly cookie, meaning the client only handles the short-lived access token.
+This project uses Vercel Serverless Functions to handle the Spotify login and store the refresh token in an HttpOnly cookie. The browser only gets the short-lived access token.
 
 ### Environment Variables
 You must set the following environment variables:
 
-1. **Local Development (`.env.local`)**:
+1. Local development (`.env.local`):
    ```
    VITE_SPOTIFY_CLIENT_ID=your_spotify_client_id_here
    SPOTIFY_CLIENT_ID=your_spotify_client_id_here
    ```
    (Note: Both need to be set to the same value. `VITE_` is for the frontend redirect, while `SPOTIFY_CLIENT_ID` is for the Vercel Serverless functions.)
 
-2. **Vercel Production (Environment Variables panel)**:
+2. Vercel production (Environment Variables panel):
    Add `SPOTIFY_CLIENT_ID` with your Spotify Client ID. Vercel will also automatically expose this to the frontend if you add `VITE_SPOTIFY_CLIENT_ID`.
 
 ### Local Development
@@ -25,4 +25,4 @@ To test the serverless functions locally alongside the Vite frontend, you must u
 2. Link your project: `vercel link`
 3. Run the local dev server: `vercel dev`
 
-This ensures that requests to `/api/spotify/exchange` and `/api/spotify/refresh` are properly routed to the serverless functions in the `/api` directory, mirroring the production environment.
+This ensures that requests to `/api/spotify/exchange` and `/api/spotify/refresh` are answered by the functions in `/api`, as in production.
