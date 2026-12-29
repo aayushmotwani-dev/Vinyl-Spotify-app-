@@ -100,7 +100,6 @@ Set the root directory of the project to `apps/web`, otherwise the login functio
 - The shelf shows the first 50 albums and playlists, and the first 50 songs of each
 - Spotify does not share the songs of some playlists. They can still be played.
 - The turntable needs WebGL 2. Without it, the app shows a picture and the buttons still work.
-- Playing in the page was tested with a stand-in for Spotify, not yet with a real account
 - Tested in Chrome at ten screen sizes. Not yet tested on a real phone, in Safari or in Firefox.
 
 ## License
