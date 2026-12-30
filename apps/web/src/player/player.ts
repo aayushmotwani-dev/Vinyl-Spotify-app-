@@ -248,6 +248,10 @@ export class Player {
           const m = o.material as THREE.MeshPhysicalMaterial;
           o.castShadow = !m.transparent; o.receiveShadow = true;
           if (part.name === 'Deck' && !m.transparent) m.aoMap = shade;
+          // Frosted key faces need to mask the electronics below their labels.
+          if (id === 'transparent' && (part.name === 'Start' || part.name.startsWith('Speed')) && m.transparent) {
+            m.transparent = false; m.opacity = 1; m.depthWrite = true;
+          }
           if (m.transparent) { m.depthWrite = false; m.side = THREE.FrontSide; }
           m.emissiveIntensity = Math.min(m.emissiveIntensity, 1.15);      // brighter would turn the colour into white
           for (const map of [m.map, m.normalMap]) if (map) map.anisotropy = 8;

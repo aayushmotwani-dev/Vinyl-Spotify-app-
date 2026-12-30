@@ -17,7 +17,7 @@ function alignSockets(mesh: THREE.Mesh, mounts: Mount[]) {
   const ids = new Uint8Array(pos.count);
   for (let i = 0; i < pos.count; i++) {
     point.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
-    if (point.y < -.001 || point.y > .021) continue;
+    if (point.y < -.001 || point.y > .023) continue;
     ids[i] = 1 + mounts.findIndex(m => Math.abs(point.x - m.x) <= m.width && Math.abs(point.z - m.z) <= m.depth);
   }
   if (!ids.some(Boolean)) return;
@@ -78,14 +78,21 @@ export function spaceControls(model: THREE.Object3D, id: DeckId) {
     place('LedLamp', -2.04, 1.105, 0, 0, scale);
     place('Shuffle', 1.96, -1.02, .154, .154);
   }
-  if (id === 'neon') place('Start', -1.93, 1.48, .228, .196);
+  if (id === 'neon') place('Start', -1.86, 1.48, .228, .196);
+  if (id === 'cyberpunk') {
+    // Clear the case chamfer and move the exposed corner screw beside RUN.
+    mounts.push({ x: -1.85, z: 1.68, width: .049, depth: .049, targetX: -1.42, targetZ: 1.71, scale: 1 });
+    place('Start', -1.83, 1.48, .248, .212, .85);
+  }
+  if (id === 'transparent') place('Start', -1.61, 1.61, .248, .212, .8);
 
-  // The left bank has less space than the right. Put its indicators on
-  // the listener's side of the keys, clear of the decorative light rings.
+  // Match the right-hand key bank on Retro, leaving room for Classic's needle light.
   if (id !== 'retro' && id !== 'jaipur') {
-    for (const [speed, x] of [['33', -1.51], ['45', -1.23]] as const) {
-      place('Speed' + speed, x, 1.66, .13, .087);
-      place('Led' + speed, x, 1.775, .03, .03, 1, -.1175);
+    const first = id === 'classic' ? 1.33 : .81;
+    const front = id === 'cyberpunk' ? 1.565 : 1.60;
+    for (const [speed, x] of [['33', first], ['45', first + .315]] as const) {
+      place('Speed' + speed, x, front, .13, .087, 1.1);
+      place('Led' + speed, x, front - .13, .03, .03, 1, -.1175);
     }
   }
   model.updateMatrixWorld(true);
