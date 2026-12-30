@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { DeckId } from '../options';
 
 type Mount = {
-  x: number; z: number; width: number; depth: number;
+  name: string; x: number; z: number; width: number; depth: number;
   targetX: number; targetZ: number; scale: number;
 };
 
@@ -68,7 +68,7 @@ export function spaceControls(model: THREE.Object3D, id: DeckId) {
     part.scale.x *= scale;
     part.scale.z *= scale;
     part.userData.origin = [targetX, -targetZ, height];
-    if (width) mounts.push({ x, z, width, depth, targetX, targetZ, scale });
+    if (width) mounts.push({ name, x, z, width, depth, targetX, targetZ, scale });
   }
 
   // Keep the lamp clear of both the rotating rim and the start bezel.
@@ -81,7 +81,7 @@ export function spaceControls(model: THREE.Object3D, id: DeckId) {
   if (id === 'neon') place('Start', -1.86, 1.48, .228, .196);
   if (id === 'cyberpunk') {
     // Clear the case chamfer and move the exposed corner screw beside RUN.
-    mounts.push({ x: -1.85, z: 1.68, width: .049, depth: .049, targetX: -1.42, targetZ: 1.71, scale: 1 });
+    mounts.push({ name: 'Screw', x: -1.85, z: 1.68, width: .049, depth: .049, targetX: -1.42, targetZ: 1.71, scale: 1 });
     place('Start', -1.83, 1.48, .248, .212, .85);
   }
   if (id === 'transparent') place('Start', -1.61, 1.61, .248, .212, .8);
@@ -96,7 +96,21 @@ export function spaceControls(model: THREE.Object3D, id: DeckId) {
     }
   }
   model.updateMatrixWorld(true);
-  model.children.find(o => o.name === 'Deck')?.traverse(o => {
-    if (o instanceof THREE.Mesh) alignSockets(o, mounts);
-  });
+  for (const part of model.children) {
+    // The start surround is exported separately by start() after the Deck
+    // group is closed. It has no pivot metadata, unlike the button itself.
+    if (part.name === 'Deck') {
+      part.traverse(o => { if (o instanceof THREE.Mesh) alignSockets(o, mounts); });
+    } else if (!part.userData.origin) {
+      const mount = mounts.find(m => m.name === 'Start');
+      if (!mount) continue;
+      const bounds = new THREE.Box3().setFromObject(part, true);
+      const center = bounds.getCenter(new THREE.Vector3());
+      if (Math.abs(center.x - mount.x) > .01 || Math.abs(center.z - mount.z) > .01) continue;
+      part.position.x = mount.targetX + (part.position.x - mount.x) * mount.scale;
+      part.position.z = mount.targetZ + (part.position.z - mount.z) * mount.scale;
+      part.scale.x *= mount.scale;
+      part.scale.z *= mount.scale;
+    }
+  }
 }

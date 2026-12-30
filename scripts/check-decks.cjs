@@ -56,12 +56,42 @@ async function checkShelf(page) {
   }
 }
 
+async function checkTouch(browser) {
+  const assert = require('node:assert/strict');
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  phone.setDefaultTimeout(60000);
+  await phone.goto('http://127.0.0.1:5173/');
+  await phone.getByText('Try it without Spotify').tap();
+  const shelf = phone.locator('.spines');
+  await shelf.locator('button').first().waitFor();
+  const session = await phone.context().newCDPSession(phone);
+  const box = await shelf.boundingBox();
+  const y = Math.round(box.y + box.height / 2);
+  const touch = (type, x) => session.send('Input.dispatchTouchEvent', {
+    type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
+  });
+  await touch('touchStart', 315);
+  for (let x = 299; x >= 75; x -= 16) await touch('touchMove', x);
+  await touch('touchEnd');
+  await phone.waitForFunction(() => document.querySelector('.spines').scrollLeft > 60);
+  assert.equal(await phone.locator('.panel').count(), 0, 'swipe must not open a sleeve');
+  await phone.getByLabel('Show spines').tap();
+  await shelf.locator('button').first().tap();
+  await phone.locator('.tracks button').first().waitFor();
+  await phone.getByLabel('Close', {exact:true}).tap();
+  await phone.getByLabel('Light room').tap();
+  await phone.screenshot({path:'proof/phone-spines.png'});
+  await phone.close();
+  console.log('Touch scroll, sleeve tap, close and light mode passed');
+}
+
 async function run() {
   const browser = await chromium.launch({
     executablePath: process.env.CHROME,
     args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
   });
   try {
+    await checkTouch(browser);
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
     page.setDefaultTimeout(60000);
     page.on('pageerror', error => console.error(error.message));
