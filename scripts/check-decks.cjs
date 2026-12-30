@@ -28,6 +28,34 @@ async function inspectControls() {
   return { checked, failures };
 }
 
+async function checkShelf(page) {
+  const assert = require('node:assert/strict');
+  const rail = page.locator('.spines');
+  const first = rail.locator('button').first();
+  for (const [width, height] of [[1440,1000], [390,844], [320,568], [844,390]]) {
+    await page.setViewportSize({ width, height });
+    await first.waitFor();
+    await page.screenshot({path: 'proof/shelf-' + width + '.png'});
+    await first.focus();
+    await page.keyboard.press('End');
+    await page.waitForFunction(() => document.querySelector('.spines').scrollLeft > 0);
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await page.locator('.tracks button').first().waitFor();
+    await page.screenshot({path: 'proof/sleeve-' + width + '.png'});
+    await page.getByLabel('Close',{exact:true}).click();
+    await page.getByLabel('Show spines').click();
+    assert.equal(await page.locator('.covers').count(),0);
+    await page.getByLabel('Show covers').click();
+    await page.getByText('Playlists',{exact:true}).click();
+    await first.waitFor();
+    await page.getByText('Albums',{exact:true}).click();
+    await first.waitFor();
+    console.log('Shelf verified at',width);
+  }
+}
+
 async function run() {
   const browser = await chromium.launch({
     executablePath: process.env.CHROME,
@@ -42,6 +70,7 @@ async function run() {
     await page.getByText('Try it without Spotify').click();
     await page.waitForSelector('.tag');
     await page.waitForSelector('.stage.ready');
+    await checkShelf(page);
     const decks = ['retro', 'classic', 'transparent', 'neon', 'cyberpunk', 'field', 'jaipur'];
     for (const [width, height] of [[1440, 1000], [390, 844]]) {
       await page.setViewportSize({ width, height });

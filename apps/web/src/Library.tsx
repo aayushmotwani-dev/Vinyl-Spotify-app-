@@ -1,32 +1,21 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useState, type RefObject, type CSSProperties } from 'react';
 import { getTracks, type CrateRecord, type Track } from './api';
 import { mainColor, spineWidth, time } from './format';
 import { Icon, Panel } from './parts';
 
 // ---------- the colour of a spine ----------
 
-const colors = new Map<string, Promise<string>>();
 const PAPER = '#6d655a';
 
-/** The sleeve is folded at its left side, so the spine has the colour that is found there */
-function coverColor(url: string) {
-  let c = colors.get(url);
-  if (!c) {
-    c = (async () => {
-      const img = new Image(); img.crossOrigin = 'anonymous'; img.src = url; await img.decode();
-      const canvas = document.createElement('canvas'); canvas.width = canvas.height = 40;
-      const g = canvas.getContext('2d', { willReadFrequently: true })!; g.drawImage(img, 0, 0, 40, 40);
-      return mainColor(g.getImageData(0, 0, 7, 40).data);
-    })().catch(() => PAPER);
-    colors.set(url, c);
-  }
-  return c;
-}
-
-function useCoverColor(url: string) {
-  const [color, setColor] = useState(PAPER);
-  useEffect(() => { let here = true; if (url) coverColor(url).then(c => { if (here) setColor(c); }); return () => { here = false; }; }, [url]);
-  return color;
+// Sample the thumbnail the browser already loaded. Offscreen sleeves stay lazy.
+function edgeColor(img: HTMLImageElement) {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 40;
+    const g = canvas.getContext('2d')!;
+    g.drawImage(img, 0, 0, 40, 40);
+    return mainColor(g.getImageData(0, 0, 7, 40).data);
+  } catch { return PAPER; }
 }
 
 /** Black or white, whichever is easier to read on this colour */
@@ -39,23 +28,41 @@ function inkOn(color: string) {
 
 /** A sleeve on the shelf, turned a little so that its spine and its cover can be seen */
 function Spine({ record, selected, onSelect }: { record: CrateRecord; selected: boolean; onSelect: () => void }) {
-  const cover = useCoverColor(record.thumb), color = record.kind === 'liked' ? '#4b2fd6' : cover;
+  const [cover, setCover] = useState(PAPER);
+  const [broken, setBroken] = useState('');
+  const color = record.kind === 'liked' ? '#4b2fd6' : cover;
   return (
     <li style={{ '--spine': color, '--ink': inkOn(color), '--thick': `${spineWidth(record)}px` } as CSSProperties}>
       <button type="button" className="spine" aria-pressed={selected} aria-label={record.by ? `${record.name}, ${record.by}` : record.name} title={record.by ? `${record.name}, ${record.by}` : record.name} onClick={onSelect}>
+        <span aria-hidden="true" className="inlay" />
         <span className="back"><span>{record.name}</span></span>
-        {record.thumb ? <img className="front" src={record.thumb} alt="" crossOrigin="anonymous" loading="lazy" draggable={false} /> : <span aria-hidden="true" className={`front none ${record.kind}`}>{record.kind === 'liked' ? '♥' : ''}</span>}
+        {record.thumb && broken !== record.thumb ? <img decoding="async" onLoad={e => setCover(edgeColor(e.currentTarget))} onError={() => setBroken(record.thumb)} className="front" src={record.thumb} alt="" crossOrigin="anonymous" loading="lazy" draggable={false} /> : <span aria-hidden="true" className={`front none ${record.kind}`}>{record.kind === 'liked' ? '♥' : record.name}</span>}
       </button>
     </li>
   );
 }
 
 /** null means still loading */
-export function Shelf({ records, failed, selected, empty, onSelect, onRetry }: { records: CrateRecord[] | null; failed: boolean; selected: string | null; empty: string; onSelect: (r: CrateRecord) => void; onRetry: () => void }) {
+export function Shelf({ rail, covers, records, failed, selected, empty, onSelect, onRetry }: { rail: RefObject<HTMLUListElement | null>; covers: boolean; records: CrateRecord[] | null; failed: boolean; selected: string | null; empty: string; onSelect: (r: CrateRecord) => void; onRetry: () => void }) {
   if (failed) return <p className="shelf-note">Your records could not be loaded. <button type="button" className="text" onClick={onRetry}>Try again</button></p>;
   if (records && !records.length) return <p className="shelf-note">{empty}</p>;
   return (
-    <ul className="spines" aria-busy={!records} onWheel={e => { if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY; }}>
+    <ul ref={rail} className={covers ? 'spines covers' : 'spines'} aria-busy={!records}
+      onWheel={e => {
+        if (e.ctrlKey || e.shiftKey || e.deltaX) return;
+        const unit = e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? e.currentTarget.clientWidth : 1;
+        e.currentTarget.scrollLeft += e.deltaY * unit;
+      }}
+      onKeyDown={e => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+        e.preventDefault();
+        e.stopPropagation(); // arrows normally seek the playing track
+        const buttons = Array.from(e.currentTarget.querySelectorAll('button'));
+        const i = buttons.indexOf(e.target as HTMLButtonElement);
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : i + (e.key === 'ArrowLeft' ? -1 : 1);
+        buttons[next]?.focus({ preventScroll: true });
+        buttons[next]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }}>
       {records ? records.map(r => <Spine key={r.kind + r.id} record={r} selected={r.id === selected} onSelect={() => onSelect(r)} />)
         : Array.from({ length: 24 }, (_, i) => <li key={i} style={{ '--thick': `${[24, 30, 38][(i * 7) % 3]}px` } as CSSProperties}><div className="spine waiting"><span className="back" /><span className="front none" /></div></li>)}
     </ul>
@@ -89,6 +96,7 @@ export function Sleeve({ record, playing, onPlay, onTrack, onClose }: SleeveProp
         <button type="button" className="second" aria-label={`Shuffle ${record.name}`} onClick={() => onPlay(true)}><Icon name="shuffle" />Shuffle</button>
       </div>
       {failed && <p className="muted">Spotify does not share the songs of this record. You can still play it.</p>}
+      {!failed && !tracks && <p role="status" className="muted">Loading tracks…</p>}
       <ol className="tracks" aria-label="Songs">
         {tracks?.map((t, i) => (
           <li key={t.id + i}>

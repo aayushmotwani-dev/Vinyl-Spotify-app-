@@ -62,6 +62,13 @@ function Deck({ look, change, onLeave }: { look: Look; change: (c: Partial<Look>
   const [speed, setSpeed] = useState<Speed>(33);
   const [needle, setNeedle] = useState<number | null>(null);
   const [clean, setClean] = useState(false);
+  const [covers, setCovers] = useState(() => localStorage.getItem('shelf-view') !== 'spines');
+  const rail = useRef<HTMLUListElement>(null);
+  const collection = tab === 'albums' ? albums : playlists;
+  const browse = (direction: number) => {
+    const list = rail.current;
+    if (list) list.scrollBy({ left: direction * list.clientWidth * .78, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  };
   const free = useRef<HTMLDivElement>(null);
   const player = useRef<Player>(null);
   const scrub = useRef<number | null>(null);
@@ -170,6 +177,7 @@ function Deck({ look, change, onLeave }: { look: Look; change: (c: Partial<Look>
   useEffect(() => () => sounds.crackle(0), []);
   const autoPressing = useMemo(() => (albumArtUrl ? pick(PRESSINGS, albumArtUrl) : 'classic'), [albumArtUrl]);
   const deck = DECKS.find(d => d.id === look.deck)!;
+  const currentAlbum = albumArtUrl && albums?.find(r => r.image === albumArtUrl);
   const read = useCallback(() => ({ isPlaying, durationMs, progressMs: positionMs(), hasRecord: !nothingPlaying, title: state.trackName, speed, volume: loud, wear, shuffle: state.shuffle }), [isPlaying, durationMs, positionMs, nothingPlaying, state.trackName, state.shuffle, speed, loud, wear]);
   const onControl = (control: Control, value = 0) => {
     switch (control) {
@@ -205,6 +213,9 @@ function Deck({ look, change, onLeave }: { look: Look; change: (c: Partial<Look>
         {clean && <div className="leave"><button type="button" onClick={() => player.current?.home()}><Icon name="centre" />Centre</button><button type="button" onClick={toggleClean}><Icon name="leave" />Exit full screen</button></div>}
 
         <section className="now" aria-label="Now playing">
+          {currentAlbum && <button className="now-cover" type="button" aria-label={`Open ${currentAlbum.name}`} onClick={() => setOpen(currentAlbum)}>
+            <img src={currentAlbum.image} alt="" draggable={false} />
+          </button>}
           <h2 aria-live="polite">{nothingPlaying ? 'Pick a record' : state.trackName}</h2>
           <p className="muted">{nothingPlaying ? 'Nothing is playing. Choose one from the shelf.' : state.artistName}</p>
           <Progress key={trackId} position={positionMs} duration={nothingPlaying ? 0 : durationMs} needle={needle} onSeek={wind} />
@@ -221,10 +232,20 @@ function Deck({ look, change, onLeave }: { look: Look; change: (c: Partial<Look>
         <div className="free" ref={free} />
 
         <nav className="shelf" aria-label="Your records">
-          <div className="segments">
-            {(['albums', 'playlists'] as const).map(t => <button type="button" key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t === 'albums' ? 'Albums' : 'Playlists'}</button>)}
+          <div className="shelf-tools">
+            <div className="segments">
+            {(['albums', 'playlists'] as const).map(t => <button type="button" key={t} aria-pressed={tab === t} onClick={() => { setTab(t); if (typeof open === 'object') setOpen(null); }}>{t === 'albums' ? 'Albums' : 'Playlists'}</button>)}
+            </div>
+            <div className="browse">
+              <IconButton icon={covers ? 'spines' : 'covers'} label={covers ? 'Show spines' : 'Show covers'} onClick={() => {
+                localStorage.setItem('shelf-view', covers ? 'spines' : 'covers');
+                setCovers(!covers);
+              }} />
+              <IconButton icon="left" label="Scroll left" onClick={() => browse(-1)} />
+              <IconButton icon="right" label="Scroll right" onClick={() => browse(1)} />
+            </div>
           </div>
-          <Shelf key={tab} records={tab === 'albums' ? albums : playlists} failed={failed[tab]} onRetry={load} onSelect={r => setOpen(open === r ? null : r)} selected={open && typeof open === 'object' ? open.id : null}
+          <Shelf key={tab} rail={rail} covers={covers} records={collection} failed={failed[tab]} onRetry={load} onSelect={r => setOpen(open === r ? null : r)} selected={open && typeof open === 'object' && collection?.includes(open) ? open.id : null}
             empty={tab === 'albums' ? 'No albums yet. Save one in Spotify and it stands here.' : 'No playlists yet.'} />
         </nav>
 
