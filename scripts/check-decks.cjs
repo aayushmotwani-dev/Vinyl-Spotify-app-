@@ -7,6 +7,9 @@ const {chromium} = require('playwright-core')
   page.on('console', m=>{if(m.type()==='error') console.log(m.text().slice(0,180))})
   await page.goto('http://127.0.0.1:5173/')
   await page.waitForSelector('.stage.ready',{timeout:60000})
+  await page.getByText('Try it without Spotify').click()
+  await page.waitForSelector('.tag')
+  await page.waitForSelector('.stage.ready',{timeout:60000})
   const decks=['retro','classic','transparent','neon','cyberpunk','field','jaipur']
   for(const id of decks){
    await page.evaluate(async id=>{await window.probe.setDeck(id)},id)
@@ -14,7 +17,7 @@ const {chromium} = require('playwright-core')
     await page.setViewportSize({width,height})
     const data=await page.evaluate(async()=>{
      const p=window.probe
-     for(let i=0;i<4;i++) await new Promise(requestAnimationFrame)
+     for(let i=0;i<3;i++) await new Promise(requestAnimationFrame)
      const coords={}
      for(const [name,m] of p.moving){
       if(!/^(Speed|Start$|Volume|Lamp|Shuffle|Lever|Wear|Next|Previous|Needlelight)/.test(name)) continue
@@ -23,7 +26,8 @@ const {chromium} = require('playwright-core')
       const x=Math.round(r.left+(pt.x+1)*r.width/2),y=Math.round(r.top+(1-pt.y)*r.height/2)
       const hit=p.partAt(new PointerEvent('pointermove',{clientX:x,clientY:y,pointerType:'touch'}))
       const el=document.elementFromPoint(x,y)
-      coords[name]=[x,y,hit,el===p.canvas?'canvas':el?.tagName]
+      const direct=p.ray({clientX:x,clientY:y}).intersectObjects([p.arm,p.record,p.platter,p.deck],true)[0]?.object.userData.part
+      coords[name]=[x,y,hit,el===p.canvas?'canvas':el?.tagName,direct]
      }
      return coords
     })

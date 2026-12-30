@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { ARM, DEG_PER_MS, END, PARKED, PIVOT, PIVOT_HEIGHT, RECORD, SPINDLE, angleAt, angleTo, progressAt } from './geometry';
+import { spaceControls } from './layout';
 import { Screen } from './screen';
 import { time } from '../format';
 import { sounds } from '../sounds';
@@ -238,6 +239,7 @@ export class Player {
     let t = this.turntables.get(id);
     if (!t) {
       t = Promise.all([this.model(id), this.textures.loadAsync(`${BASE}${id}-ao.webp`)]).then(([model, shade]) => {
+        spaceControls(model, id);
         shade.flipY = false; shade.channel = 1;
         for (const part of model.children) part.traverse(o => {
           if (!(o instanceof THREE.Mesh)) return;
