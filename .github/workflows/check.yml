@@ -24,7 +24,7 @@ jobs:
           export CHROME="$(which google-chrome)"
           # Expose the scene to the test only, after building the unmodified app.
           sed -i '/this.deck = deck;/a\    Object.assign(window, {probe: this});' apps/web/src/player/player.ts
-          npm run dev -- --host 127.0.0.1 --port 5173 &
+          npm run dev -w web -- --host 127.0.0.1 --port 5173 &
           trap 'kill $!' EXIT
           curl --retry 12 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:5173/ >/dev/null
           node scripts/check-decks.cjs
