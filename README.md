@@ -1,8 +1,8 @@
-# Vinyl Deck
+# Vinyl Deck — interactive 3D record player for Spotify
 
-A 3D record player for Spotify. Your albums and playlists stand on a shelf. Take one, put it on, and move the needle or turn the record by hand.
+[Open Vinyl Deck](https://web-aayush-s-projectss.vercel.app/) and choose **Try it without Spotify** to explore the player without an account.
 
-Try it: https://web-aayush-s-projectss.vercel.app (choose "Try it without Spotify" if you have no account)
+I built seven turntables with React, TypeScript and Three.js. Browse albums by cover or spine, pull a record out of its sleeve and drag the needle to seek. The 3D controls work with a mouse or a finger.
 
 ![Turning the record, moving the needle and choosing an album from the shelf](docs/images/moving.webp)
 
@@ -105,3 +105,7 @@ Set the root directory of the project to `apps/web`, otherwise the login functio
 ## License
 
 MIT
+
+---
+
+[Aayush Motwani](https://github.com/aayushmotwani-dev) · [Engineering portfolio](https://aayushmotwani.vercel.app/)
