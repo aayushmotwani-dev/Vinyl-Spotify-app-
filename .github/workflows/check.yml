@@ -16,3 +16,21 @@ jobs:
       - run: npm test
       - run: npm run lint
       - run: npm run build
+      - name: Render and inspect deck controls in Chrome
+        run: |
+          mkdir -p proof
+          npm install --prefix "$RUNNER_TEMP/deck" playwright-core@1.55.0
+          export NODE_PATH="$RUNNER_TEMP/deck/node_modules"
+          export CHROME="$(which google-chrome)"
+          # Expose the scene to the test only, after building the unmodified app.
+          sed -i '/this.deck = deck;/a\    Object.assign(window, {probe: this});' apps/web/src/player/player.ts
+          npm run dev -- --host 127.0.0.1 --port 5173 &
+          trap 'kill $!' EXIT
+          curl --retry 12 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:5173/ >/dev/null
+          node scripts/check-decks.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deck-previews
+          path: proof/
+          retention-days: 5
