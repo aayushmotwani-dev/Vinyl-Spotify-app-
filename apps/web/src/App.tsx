@@ -62,7 +62,7 @@ function Deck({ look, change, onLeave }: { look: Look; change: (c: Partial<Look>
   const [speed, setSpeed] = useState<Speed>(33);
   const [needle, setNeedle] = useState<number | null>(null);
   const [clean, setClean] = useState(false);
-  const [covers, setCovers] = useState(() => localStorage.getItem('shelf-view') !== 'spines');
+  const [covers, setCovers] = useState(() => localStorage.getItem('shelf-layout-v2') === 'covers');
   const rail = useRef<HTMLUListElement>(null);
   const collection = tab === 'albums' ? albums : playlists;
   const browse = (direction: number) => {
@@ -238,7 +238,7 @@ function Deck({ look, change, onLeave }: { look: Look; change: (c: Partial<Look>
             </div>
             <div className="browse">
               <IconButton icon={covers ? 'spines' : 'covers'} label={covers ? 'Show spines' : 'Show covers'} onClick={() => {
-                localStorage.setItem('shelf-view', covers ? 'spines' : 'covers');
+                localStorage.setItem('shelf-layout-v2', covers ? 'spines' : 'covers');
                 setCovers(!covers);
               }} />
               <IconButton icon="left" label="Scroll left" onClick={() => browse(-1)} />

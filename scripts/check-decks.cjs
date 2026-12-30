@@ -36,18 +36,26 @@ async function checkShelf(page) {
     await page.setViewportSize({ width, height });
     await first.waitFor();
     await page.screenshot({path: 'proof/shelf-' + width + '.png'});
+    assert.equal(await page.locator('.covers, .inlay').count(), 0);
+    if (width < height) {
+      const box = await rail.boundingBox();
+      assert.ok(height - box.y - box.height >= height * .055, 'leave space below the shelf');
+    }
     await first.focus();
     await page.keyboard.press('End');
-    await page.waitForFunction(() => document.querySelector('.spines').scrollLeft > 0);
+    await page.waitForFunction(() => {
+      const list = document.querySelector('.spines');
+      return list.scrollWidth <= list.clientWidth || list.scrollLeft > 0;
+    });
     await page.keyboard.press('Home');
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Enter');
     await page.locator('.tracks button').first().waitFor();
     await page.screenshot({path: 'proof/sleeve-' + width + '.png'});
     await page.getByLabel('Close',{exact:true}).click();
-    await page.getByLabel('Show spines').click();
-    assert.equal(await page.locator('.covers').count(),0);
     await page.getByLabel('Show covers').click();
+    await page.locator('.covers').waitFor();
+    await page.getByLabel('Show spines').click();
     await page.getByText('Playlists',{exact:true}).click();
     await first.waitFor();
     await page.getByText('Albums',{exact:true}).click();
@@ -75,7 +83,7 @@ async function checkTouch(browser) {
   await touch('touchEnd');
   await phone.waitForFunction(() => document.querySelector('.spines').scrollLeft > 60);
   assert.equal(await phone.locator('.panel').count(), 0, 'swipe must not open a sleeve');
-  await phone.getByLabel('Show spines').tap();
+  assert.equal(await phone.locator('.covers').count(), 0);
   await shelf.locator('button').first().tap();
   await phone.locator('.tracks button').first().waitFor();
   await phone.getByLabel('Close', {exact:true}).tap();

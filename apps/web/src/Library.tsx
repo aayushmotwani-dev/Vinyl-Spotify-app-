@@ -34,7 +34,6 @@ function Spine({ record, selected, onSelect }: { record: CrateRecord; selected: 
   return (
     <li style={{ '--spine': color, '--ink': inkOn(color), '--thick': `${spineWidth(record)}px` } as CSSProperties}>
       <button type="button" className="spine" aria-pressed={selected} aria-label={record.by ? `${record.name}, ${record.by}` : record.name} title={record.by ? `${record.name}, ${record.by}` : record.name} onClick={onSelect}>
-        <span aria-hidden="true" className="inlay" />
         <span className="back"><span>{record.name}</span></span>
         {record.thumb && broken !== record.thumb ? <img decoding="async" onLoad={e => setCover(edgeColor(e.currentTarget))} onError={() => setBroken(record.thumb)} className="front" src={record.thumb} alt="" crossOrigin="anonymous" loading="lazy" draggable={false} /> : <span aria-hidden="true" className={`front none ${record.kind}`}>{record.kind === 'liked' ? '♥' : record.name}</span>}
       </button>
