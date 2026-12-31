@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type RefObject, type CSSProperties } from 'react';
 import { getTracks, type CrateRecord, type Track } from './api';
 import { mainColor, spineWidth, time } from './format';
 import { Icon, Panel } from './parts';
@@ -26,16 +26,20 @@ function inkOn(color: string) {
 
 // ---------- the shelf ----------
 
-/** A sleeve on the shelf, turned a little so that its spine and its cover can be seen */
+/** A sleeve on the shelf, turned a little, with its record half out and its name on the edge of the board */
 function Spine({ record, selected, onSelect }: { record: CrateRecord; selected: boolean; onSelect: () => void }) {
   const [cover, setCover] = useState(PAPER);
   const [broken, setBroken] = useState('');
+  const place = useRef<HTMLLIElement>(null);
+  // The panel makes the shelf shorter, so the chosen sleeve moves back into view
+  useEffect(() => { if (selected) place.current?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); }, [selected]);
   const color = record.kind === 'liked' ? '#4b2fd6' : cover;
   return (
-    <li style={{ '--spine': color, '--ink': inkOn(color), '--thick': `${spineWidth(record)}px` } as CSSProperties}>
+    <li ref={place} style={{ '--spine': color, '--ink': inkOn(color), '--thick': `${spineWidth(record)}px` } as CSSProperties}>
       <button type="button" className="spine" aria-pressed={selected} aria-label={record.by ? `${record.name}, ${record.by}` : record.name} title={record.by ? `${record.name}, ${record.by}` : record.name} onClick={onSelect}>
-        <span className="back"><span>{record.name}</span></span>
+        <span className="back" />
         {record.thumb && broken !== record.thumb ? <img decoding="async" onLoad={e => setCover(edgeColor(e.currentTarget))} onError={() => setBroken(record.thumb)} className="front" src={record.thumb} alt="" crossOrigin="anonymous" loading="lazy" draggable={false} /> : <span aria-hidden="true" className={`front none ${record.kind}`}>{record.kind === 'liked' ? '♥' : record.name}</span>}
+        <span className="plate">{record.name}</span>
       </button>
     </li>
   );
