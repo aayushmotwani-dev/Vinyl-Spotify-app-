@@ -80,18 +80,25 @@ div.problem { display: grid; gap: 10px; justify-items: start; color: var(--ink);
 .spines { list-style: none; padding: 26px 8px 0; display: flex; align-items: end; gap: 2px; overflow-x: auto; scrollbar-width: none; flex: 1; height: 180px; }
 .spines::-webkit-scrollbar { display: none; }
 .spines { --high: 150px; }
-.spines li { flex: none; perspective: 720px; }
-.spine { display: block; position: relative; height: var(--high); width: calc(var(--thick) * .9 + var(--high) * .44); transform-style: preserve-3d; transition: transform .3s cubic-bezier(.2, .8, .2, 1), width .3s cubic-bezier(.2, .8, .2, 1); }
+.spines li { flex: none; perspective: 900px; --edge: calc(var(--thick) * .68); --turn: 24deg; } /* a small angle, so that a square cover still looks square */
+.spine { display: block; position: relative; height: var(--high); width: calc(var(--edge) * .82 + var(--high) * .85); transform-style: preserve-3d; transition: transform .3s cubic-bezier(.2, .8, .2, 1), width .3s cubic-bezier(.2, .8, .2, 1); }
 .back, .front { position: absolute; top: 0; height: var(--high); transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
 .back {
-  left: 0; width: var(--thick); transform-origin: 100% 50%; transform: rotateY(-26deg); border-radius: 1.5px 0 0 1.5px; background: linear-gradient(90deg, #0005, #0000 22%, #fff2 60%, #0002), var(--spine); color: var(--ink);
-  writing-mode: vertical-rl; text-align: left; padding: 9px 0; font-size: 12.5px; font-weight: 540; overflow: hidden;
+  left: 0; width: var(--edge); transform-origin: 100% 50%; transform: rotateY(-34deg); border-radius: 1.5px 0 0 1.5px; background: linear-gradient(90deg, #0006, #0001 45%, #fff3 92%, #0002), var(--spine); color: var(--ink);
+  writing-mode: vertical-rl; text-align: left; padding: 9px 0; font-size: 11.5px; line-height: 1.3; font-weight: 560; overflow: hidden;
 }
 .back span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-height: calc(var(--high) - 18px); margin: 0 auto; }
-.front { left: var(--thick); width: var(--high); object-fit: cover; transform-origin: 0 50%; transform: rotateY(60deg); background: var(--spine); border-radius: 0 1.5px 1.5px 0; box-shadow: 6px 0 14px #0007; }
+.front, .spine::before, .spine::after { left: calc(var(--edge) * .98); width: var(--high); transform-origin: 0 50%; transform: rotateY(var(--turn)); }
+.spine::before, .spine::after { content: ''; position: absolute; top: 0; height: var(--high); pointer-events: none; transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+/* the record inside the sleeve; it looks out when the sleeve is chosen */
+.spine::before { border-radius: 50%; background: conic-gradient(from 20deg, #fff0, #fff3 8%, #fff0 18% 50%, #fff2 58%, #fff0 68%), repeating-radial-gradient(#0c0c0d 0 1.5px, #1d1d1f 2px 3px); scale: .96; }
+/* the fold next to the spine and a little light on the cardboard */
+.spine::after { background: linear-gradient(90deg, #0004, #fff3 1.5%, #0002 4%, #0000 9%), linear-gradient(118deg, #fff2, #fff0 42%, #0002); border-radius: 0 1.5px 1.5px 0; }
+.front { object-fit: cover; background: var(--spine); border-radius: 0 1.5px 1.5px 0; box-shadow: 5px 1px 10px #0006; }
 .front.none { display: grid; place-items: center; font-size: 44px; color: #fff; } .front.liked { background: linear-gradient(150deg, #3a22b8, #7b61f0); }
-.spine[aria-pressed=true] { transform: translateY(-20px); width: calc(var(--thick) * .9 + var(--high) * .8); }
-.spine[aria-pressed=true] .front { transform: rotateY(30deg); }
+.spines li:has([aria-pressed=true]) { --turn: 10deg; }
+.spine[aria-pressed=true] { transform: translateY(-6px); width: calc(var(--edge) * .82 + var(--high) * .99); }
+.spine[aria-pressed=true]::before { transform: rotateY(var(--turn)) translateY(-13%); }
 .spine:focus-visible { outline: none; } .spine:focus-visible .back { outline: 2px solid var(--accent); outline-offset: -3px; }
 .spine.waiting { --spine: var(--fill); animation: waiting 1.4s ease-in-out infinite alternate; }
 @keyframes waiting { to { opacity: .45; } }
@@ -185,7 +192,6 @@ fieldset label { cursor: pointer; }
   .shelf .segments { flex-direction: row; margin: 4px 0 0; }
   .spines { height: 146px; padding-top: 18px; flex: none; margin: 0 -18px; padding-inline: 18px; }
   .spines { --high: 126px; } .shelf-note { height: 146px; }
-  .spine[aria-pressed=true] { transform: translateY(-14px); }
   .panel { position: fixed; inset: auto 0 0; width: auto; height: 60dvh; border-radius: 20px 20px 0 0; padding-bottom: max(24px, env(safe-area-inset-bottom)); animation-name: sheet; }
   @keyframes sheet { from { transform: translateY(60px); opacity: 0; } }
   .page.welcome { grid-template: 'free' minmax(0, 1fr) 'now' auto / minmax(0, 1fr); padding-left: 24px; padding-right: 24px; }
@@ -206,7 +212,7 @@ fieldset label { cursor: pointer; }
   .page { gap: 4px 20px; padding-block: 8px; }
   .now h2 { font-size: 22px; -webkit-line-clamp: 1; margin-bottom: 2px; } .now > .muted { font-size: 14px; } .now { padding: 0; } .progress { margin: 4px 0; }
   .icon.big { width: 48px; height: 48px; }
-  .spines { height: 92px; padding-top: 10px; } .spines { --high: 82px; } .back { padding: 6px 0; } .shelf-note { height: 92px; } .spine[aria-pressed=true] { transform: translateY(-8px); }
+  .spines { height: 92px; padding-top: 10px; } .spines { --high: 82px; } .back { padding: 6px 0; } .shelf-note { height: 92px; }
   .shelf .segments { margin-bottom: 4px; }
   .page.with-panel { padding-right: 340px; } .panel { width: 316px; } .sleeve { width: 170px; }
   .now > .muted { -webkit-line-clamp: 1; }
@@ -221,7 +227,7 @@ fieldset label { cursor: pointer; }
 
 @media (hover: hover) {
   .icon:hover, .segments button:hover { background: var(--fill); } .icon.big:hover { background: var(--ink); }
-  .spine:not([aria-pressed=true]):hover { transform: translateY(-8px); } .spine:not([aria-pressed=true]):hover .front { transform: rotateY(50deg); }
+  .spine:not([aria-pressed=true]):hover { transform: translateY(-5px); } .spines li:has(.spine:not([aria-pressed=true]):hover) { --turn: 17deg; } .spine:not([aria-pressed=true]):hover::before { transform: rotateY(var(--turn)) translateY(-10%); }
 }
 /* Shelf navigation and optional flat artwork view */
 .shelf { gap: 16px; border-bottom: 0; position: relative; margin-bottom: 14px; }
@@ -243,9 +249,10 @@ fieldset label { cursor: pointer; }
 .covers { gap: calc(var(--high) * .09); }
 .covers .spine { width: var(--high); }
 .covers .back { display: none; }
+.covers .spine::before { display: none; }
 .covers .spine .front { left: 0; transform: none; border-radius: 2px; box-shadow: 3px 2px 6px #0007; }
 .covers .spine::after {
-  content: ''; position: absolute; inset: 0 auto 0 0; width: var(--high, 100%); pointer-events: none;
+  inset: 0 auto 0 0; transform: none;
   background: linear-gradient(90deg, #0003, #fff2 1.2%, #0002 2.5%, transparent 4%), linear-gradient(125deg,#fff1,transparent 58%);
   box-shadow: inset 0 1px #fff3, inset 0 -1px #0004; border-radius: 2px;
 }
